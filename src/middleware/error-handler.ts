@@ -10,10 +10,18 @@ import {
 } from '../lib/errors';
 import { rootLogger } from '../lib/logger';
 
-/** Turns a Zod failure into the `details` array from PLAN section 7. */
-export function zodToDetails(error: ZodError): ErrorDetail[] {
+/**
+ * Turns a Zod failure into the `details` array from PLAN section 7.
+ *
+ * `part` names where the value came from, and is only used for an issue with no
+ * path -- one about the object as a whole, such as "give at least one field to
+ * change" or an unrecognised key. Without it those read `(body)` even when the
+ * offending key was in the query string, which sends a reader looking in the
+ * wrong place. `validate()` knows which part it was parsing and says so.
+ */
+export function zodToDetails(error: ZodError, part = 'body'): ErrorDetail[] {
   return error.issues.map((issue) => ({
-    field: issue.path.length > 0 ? issue.path.join('.') : '(body)',
+    field: issue.path.length > 0 ? issue.path.join('.') : `(${part})`,
     issue: issue.message,
   }));
 }

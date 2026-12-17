@@ -9,6 +9,8 @@ import { healthPaths } from '../modules/health/health.docs';
 import { authPaths } from '../modules/auth/auth.docs';
 import { incomePaths } from '../modules/income/income.docs';
 import { categoryPaths } from '../modules/categories/categories.docs';
+import { expensePaths } from '../modules/expenses/expenses.docs';
+import { recurringPaths } from '../modules/recurring/recurring.docs';
 
 /**
  * PLAN section 8: `openapi.json` is generated from the same Zod schemas the
@@ -91,6 +93,8 @@ export function buildRegistry(): OpenAPIRegistry {
   authPaths(registry);
   incomePaths(registry);
   categoryPaths(registry);
+  expensePaths(registry);
+  recurringPaths(registry);
 
   return registry;
 }

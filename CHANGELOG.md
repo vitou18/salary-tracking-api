@@ -8,6 +8,55 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Added — Spending (`/api/v1/expenses`, `/recurring-expenses`)
+
+PLAN M6. Guide: [docs/api/expenses.md](docs/api/expenses.md). Test calls:
+[docs/api/expenses.http](docs/api/expenses.http).
+
+- `GET /expenses` — filters (`month`, `categoryId`, `currency`, `q`), sort and
+  pagination; `meta.total` is the filtered count.
+- `POST /expenses`, and `GET`/`PATCH`/`DELETE /expenses/{id}`.
+- `GET`/`POST /recurring-expenses`, and `GET`/`PATCH`/`DELETE
+/recurring-expenses/{id}`.
+
+**An expense carries one amount in one currency, flat** — `{ "currency": "USD",
+"amount": "4.75" }`, not a list the way income does. Income is several amounts
+at once; a purchase is one. Totals stay per currency and are never added.
+
+**Zero is refused** (422), unlike on income. "I earned nothing in dollars this
+month" is a fact; an expense of nothing is a mis-tap.
+
+**`spentAt` is an instant, `localDate` is the day it falls on where the user
+is.** Group by `localDate`; `spentAt.slice(0, 10)` gives the UTC day, which is
+wrong for seven hours out of every twenty-four. In Phnom Penh,
+`2026-12-22T16:59:00Z` and `2026-12-22T17:01:00Z` are two minutes apart and
+belong to different days — and at a month boundary, to different months, which
+is what `?month=` resolves correctly.
+
+Two things to build around:
+
+- **`currency` and `amount` must be sent together**, on create and on patch.
+  One without the other is a 422: `"1000.50"` is fine in dollars and meaningless
+  in riel, so it cannot be checked alone.
+- **`DELETE /expenses/{id}` is 204 and permanent** — the opposite of
+  `DELETE /categories/{id}`. A category is archived because old reports name it;
+  an expense _is_ the history.
+
+Repeats are rules, not spending. `dayOfMonth` is 1–28 so every repeat lands in
+every month; `active: false` pauses one without losing it; `nextRunOn` says when
+the next expense will be dated. **A new repeat never back-fills a day that has
+already arrived** — created on the 17th for the 1st, its first expense is next
+month's. A daily Cron Trigger creates the expenses and is safe to run twice:
+each repeat is claimed by an UPDATE whose `WHERE` still requires
+`lastRunMonth` to be behind.
+
+### Changed — validation errors name which part of the request failed
+
+An issue about the request _as a whole_ — an unrecognised key, or "give at least
+one field to change" — now reports `field` as `(query)` or `(params)` when that
+is where it came from, instead of always `(body)`. Issues with a path are
+unchanged.
+
 ### Added — Categories (`/api/v1/categories`)
 
 PLAN M5. Guide: [docs/api/categories.md](docs/api/categories.md). Test calls:

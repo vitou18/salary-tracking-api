@@ -42,21 +42,36 @@ export function validate(schemas: ValidationSchemas): RequestHandler {
   return (req: Request, _res: Response, next: NextFunction) => {
     try {
       req.valid = {
-        body: schemas.body ? schemas.body.parse(req.body) : undefined,
+        body: parsePart(schemas.body, req.body, 'body'),
         // Express 5 makes req.query a getter, so the parsed copy lives on
         // req.valid rather than replacing it.
-        query: schemas.query ? schemas.query.parse(req.query) : undefined,
-        params: schemas.params ? schemas.params.parse(req.params) : undefined,
+        query: parsePart(schemas.query, req.query, 'query'),
+        params: parsePart(schemas.params, req.params, 'params'),
       };
       next();
     } catch (error) {
-      if (error instanceof ZodError) {
-        next(new ValidationError(zodToDetails(error)));
-        return;
-      }
+      // Already a `ValidationError` if it came from Zod; `parsePart` converted
+      // it there, where the part's name was still known.
       next(error);
     }
   };
+}
+
+/**
+ * Parses one part and turns its failure into a 422 straight away, rather than
+ * letting one `try` cover all three. The part's name is needed for an issue
+ * with no path -- see `zodToDetails` -- and a single catch could no longer tell
+ * which of the three had thrown.
+ */
+function parsePart(schema: ZodTypeAny | undefined, value: unknown, part: string): unknown {
+  if (!schema) return undefined;
+
+  try {
+    return schema.parse(value);
+  } catch (error) {
+    if (error instanceof ZodError) throw new ValidationError(zodToDetails(error, part));
+    throw error;
+  }
 }
 
 /**

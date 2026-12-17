@@ -1,0 +1,350 @@
+### Salary Tracking -- Spending and repeats (PLAN M6)
+#
+# For the VS Code REST Client extension (humao.rest-client). Click
+# "Send Request" above each block, top to bottom; cookies carry between them.
+#
+# Two things are worth watching here:
+#   - Requests 10-13: 23:59 and 00:01 in Phnom Penh are two minutes apart as
+#     instants, and land on different days -- and at a month boundary, in
+#     different months.
+#   - Requests 14-18: a repeat, and the job that turns it into an expense once
+#     a month however many times it runs.
+
+@host = http://127.0.0.1:8787
+@api = {{host}}/api/v1
+
+@email = expenses+{{$timestamp}}@example.com
+@password = correct horse battery staple
+
+###
+# @name register
+# 1. An account in Phnom Penh. It comes with six categories.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Sok Dara",
+  "timezone": "Asia/Phnom_Penh"
+}
+
+###
+# @name categories
+# 2. Pick up the ids. Food is first, Housing is third.
+GET {{api}}/categories
+
+@food = {{categories.response.body.data.0.id}}
+@transport = {{categories.response.body.data.1.id}}
+@housing = {{categories.response.body.data.2.id}}
+
+###
+# @name logOne
+# 3. The simplest possible expense: no spentAt (so it is now), no
+#    paymentMethod (so cash), no note. Note "4.5" comes back as "4.50".
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Coffee and a croissant",
+  "currency": "USD",
+  "amount": "4.5"
+}
+
+@coffee = {{logOne.response.body.data.id}}
+
+###
+# @name logRiel
+# 4. The same screen, in riel. "40000" stays "40000" -- riel has no subunit,
+#    so no decimals come back.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Market",
+  "currency": "KHR",
+  "amount": "40000",
+  "paymentMethod": "cash"
+}
+
+###
+# @name zeroRefused
+# 5. Zero is a 422, not a rounding: amount "must be greater than zero".
+#    Unlike income, where earning nothing in a currency is a fact.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Nothing at all",
+  "currency": "USD",
+  "amount": "0"
+}
+
+###
+# @name negativeRefused
+# 6. So is a negative. A refund is not an expense.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "A refund",
+  "currency": "USD",
+  "amount": "-12.50"
+}
+
+###
+# @name rielSubunitRefused
+# 7. 422, details[0].issue = "must be a whole number of riel".
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Half a riel",
+  "currency": "KHR",
+  "amount": "1000.50"
+}
+
+###
+# @name amountWithoutCurrency
+# 8. A patch with an amount and no currency is a 422. "1000.50" is fine in
+#    dollars and meaningless in riel, so it cannot be checked alone.
+PATCH {{api}}/expenses/{{coffee}}
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "amount": "6.00"
+}
+
+###
+# @name amountWithCurrency
+# 9. Sent together: 200.
+PATCH {{api}}/expenses/{{coffee}}
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "amount": "6.00",
+  "currency": "USD"
+}
+
+###
+# @name lateOnThe22nd
+# 10. 23:59 on 22 December in Phnom Penh. Watch localDate: "2026-12-22".
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Late supper",
+  "currency": "USD",
+  "amount": "8.00",
+  "spentAt": "2026-12-22T16:59:00.000Z"
+}
+
+###
+# @name earlyOnThe23rd
+# 11. 00:01 on 23 December -- two minutes later as an instant, and a different
+#     day: localDate "2026-12-23". A server bucketing by UTC would say the 22nd
+#     for both.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{transport}}",
+  "name": "Early taxi",
+  "currency": "USD",
+  "amount": "3.00",
+  "spentAt": "2026-12-22T17:01:00.000Z"
+}
+
+###
+# @name lastMinuteOfNovember
+# 12. The same two minutes, across a month boundary. This one is 30 November,
+#     23:59 locally -- so ?month=2026-12 must NOT return it.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "November boundary",
+  "currency": "USD",
+  "amount": "11.00",
+  "spentAt": "2026-11-30T16:59:00.000Z"
+}
+
+###
+# @name firstMinuteOfDecember
+# 13. And this one is 1 December, 00:01 locally -- so ?month=2026-12 must.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "December boundary",
+  "currency": "USD",
+  "amount": "12.00",
+  "spentAt": "2026-11-30T17:01:00.000Z"
+}
+
+###
+# @name decemberOnly
+# 14. One of the two boundary rows, not both. meta.total says 1.
+GET {{api}}/expenses?month=2026-12&q=boundary
+
+###
+# @name novemberOnly
+# 15. The other one.
+GET {{api}}/expenses?month=2026-11&q=boundary
+
+###
+# @name search
+# 16. Name search: anywhere in the name, case-insensitive, trigram-indexed.
+GET {{api}}/expenses?q=COFFEE
+
+###
+# @name byCategory
+# 17. One category. Archived categories are included -- their old spending
+#     still counts.
+GET {{api}}/expenses?categoryId={{transport}}
+
+###
+# @name byCurrency
+# 18. Dollars only. A filter, not a total: USD and KHR are never added.
+GET {{api}}/expenses?currency=USD&sort=-amount
+
+###
+# @name paged
+# 19. page and pageSize. meta.total is the filtered count, not the page length.
+GET {{api}}/expenses?page=1&pageSize=2&sort=spentAt
+
+###
+# @name pageSizeTooBig
+# 20. Over 100 is a 422, not a silent clamp.
+GET {{api}}/expenses?pageSize=500
+
+###
+# @name unknownFilter
+# 21. A typo in a filter name is a 422, not "returns everything".
+GET {{api}}/expenses?catgoryId=whatever
+
+###
+# @name addRepeat
+# 22. A repeat: rent, $300, the 1st. Because the 1st has already passed this
+#     month, lastRunMonth is set to this month and nextRunOn is NEXT month --
+#     a new repeat never back-fills a day that has already arrived.
+POST {{api}}/recurring-expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{housing}}",
+  "name": "Rent",
+  "currency": "USD",
+  "amount": "300.00",
+  "dayOfMonth": 1,
+  "paymentMethod": "bank"
+}
+
+@rent = {{addRepeat.response.body.data.id}}
+
+###
+# @name dayTooLate
+# 23. 29, 30 and 31 are refused: 1-28, so every repeat lands in every month.
+POST {{api}}/recurring-expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{housing}}",
+  "name": "Impossible",
+  "currency": "USD",
+  "amount": "1.00",
+  "dayOfMonth": 31
+}
+
+###
+# @name pauseRepeat
+# 24. Paused: the rule is kept, nothing is created, nextRunOn becomes null.
+PATCH {{api}}/recurring-expenses/{{rent}}
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "active": false
+}
+
+###
+# @name resumeRepeat
+# 25. Resumed. lastRunMonth is untouched by any edit, so this cannot make a
+#     month happen twice or be skipped.
+PATCH {{api}}/recurring-expenses/{{rent}}
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "active": true
+}
+
+###
+# @name listRepeats
+# 26. Unpaginated, by day of month then name. Paused ones are included.
+GET {{api}}/recurring-expenses
+
+###
+# @name runTheJobTwice
+# 27. The job itself has no endpoint -- it is a Cron Trigger. To watch it,
+#     fire the scheduled handler from another terminal while `wrangler dev`
+#     is running:
+#
+#       curl "http://127.0.0.1:8787/cdn-cgi/local/scheduled?cron=15+0+*+*+*"
+#
+#     (wrangler dev prints the port it actually chose; it is often not 8787.
+#     The /cdn-cgi/local/explorer/.../scheduled endpoint answers 200 without
+#     running anything, so use this one.)
+#
+#     Run it twice. The second run creates nothing: each repeat is claimed by
+#     an UPDATE whose WHERE still requires last_run_month to be behind.
+#
+#     Nothing is due for THIS account (see request 22), so to see an expense
+#     appear, wind the repeat back first with psql:
+#
+#       update recurring_expenses set last_run_month = '2000-01-01';
+#
+#     then fire the job and look for recurringId on the new expense.
+GET {{api}}/expenses?pageSize=100
+
+###
+# @name deleteRepeat
+# 28. 204. Any expense it created stays, with recurringId set to null -- the
+#     rule is gone, the spending happened.
+DELETE {{api}}/recurring-expenses/{{rent}}
+X-Requested-With: salary-tracking
+
+###
+# @name deleteExpense
+# 29. 204, and actually gone -- unlike a category, which is archived. An
+#     expense IS the history, so removing one says it never happened.
+DELETE {{api}}/expenses/{{coffee}}
+X-Requested-With: salary-tracking
+
+###
+# @name deleteAgain
+# 30. 404 the second time.
+DELETE {{api}}/expenses/{{coffee}}
+X-Requested-With: salary-tracking

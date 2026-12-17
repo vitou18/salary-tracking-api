@@ -81,6 +81,24 @@ curl http://localhost:8787/health
 
 That response means Express, Hyperdrive and postgres.js are all working together on the Workers runtime. A 503 with `"database": "error"` means the Worker is fine but Postgres is not reachable — check the connection string in `.dev.vars`.
 
+> `wrangler dev` prints the port it actually chose, which is not always 8787 — a
+> port already in use silently becomes the next free one.
+
+### The daily job
+
+Cron Triggers do not fire by themselves locally. To run the daily job — creating
+due monthly repeats, sweeping expired sessions — fire its handler by hand while
+`pnpm dev` is running:
+
+```bash
+curl "http://localhost:8787/cdn-cgi/local/scheduled?cron=15+0+*+*+*"
+```
+
+It is safe to run as often as you like; see
+[docs/api/expenses.md](docs/api/expenses.md) section 5 for why. The
+`/cdn-cgi/local/explorer/api/local/scheduled` endpoint answers 200 without
+running anything, so use the one above.
+
 ## Commands
 
 | Command                                    | What it does                                                |
@@ -134,6 +152,7 @@ Client, and [CHANGELOG.md](CHANGELOG.md) records what changed.
 | Auth and accounts | [docs/api/auth.md](docs/api/auth.md)             | [docs/api/auth.http](docs/api/auth.http)             |
 | Income            | [docs/api/income.md](docs/api/income.md)         | [docs/api/income.http](docs/api/income.http)         |
 | Categories        | [docs/api/categories.md](docs/api/categories.md) | [docs/api/categories.http](docs/api/categories.http) |
+| Spending          | [docs/api/expenses.md](docs/api/expenses.md)     | [docs/api/expenses.http](docs/api/expenses.http)     |
 
 - **routes** — URL and middleware only
 - **controller** — reads the request, calls the service, sends the response
