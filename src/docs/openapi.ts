@@ -14,6 +14,7 @@ import { recurringPaths } from '../modules/recurring/recurring.docs';
 import { dashboardPaths } from '../modules/dashboard/dashboard.docs';
 import { reportPaths } from '../modules/reports/reports.docs';
 import { alertPaths } from '../modules/alerts/alerts.docs';
+import { profilePaths } from '../modules/profile/profile.docs';
 
 /**
  * PLAN section 8: `openapi.json` is generated from the same Zod schemas the
@@ -135,6 +136,7 @@ export function buildRegistry(): OpenAPIRegistry {
   dashboardPaths(registry);
   reportPaths(registry);
   alertPaths(registry);
+  profilePaths(registry);
 
   return registry;
 }

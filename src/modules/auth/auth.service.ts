@@ -45,7 +45,7 @@ import type {
  * postgres.js renders `${sql(columns)}` as a quoted identifier list, so no part
  * of these queries is ever built by concatenating SQL.
  */
-const USER_COLUMNS = [
+export const USER_COLUMNS = [
   'id',
   'email',
   'full_name',
@@ -56,7 +56,7 @@ const USER_COLUMNS = [
   'created_at',
 ] as const;
 
-interface UserRow {
+export interface UserRow {
   id: string;
   email: string;
   full_name: string;
@@ -93,7 +93,12 @@ export interface SessionOrigin {
   userAgent?: string | undefined;
 }
 
-function toUserResponse(row: UserRow): UserResponse {
+/**
+ * Exported with `UserRow` and `USER_COLUMNS` so the profile module (M10) hands
+ * back the same profile this one does. "What is a user" has to have exactly one
+ * answer, or PATCH /me and login start disagreeing about a field.
+ */
+export function toUserResponse(row: UserRow): UserResponse {
   return {
     id: row.id,
     email: row.email,

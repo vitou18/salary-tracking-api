@@ -1,0 +1,329 @@
+### Salary Tracking -- Profile and app settings (PLAN M10)
+#
+# For the VS Code REST Client extension (humao.rest-client). Click
+# "Send Request" above each block, top to bottom; cookies carry between them.
+#
+# The second half of this file changes the account's password. Run it in order
+# -- after step 17 the original password no longer works, which is the point.
+
+@host = http://127.0.0.1:8787
+@api = {{host}}/api/v1
+
+@email = profile+{{$timestamp}}@example.com
+@password = correct horse battery staple
+@newPassword = a-rather-better-passphrase
+
+###
+# @name register
+# 1. A fresh account in Phnom Penh.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Sok Dara",
+  "timezone": "Asia/Phnom_Penh"
+}
+
+###
+# @name me
+# 2. How a session is restored on page load. 200 with the profile means the
+#    cookie is still good; 401 means send the user to Log in. No token to keep,
+#    nothing to decode, and no database round trip -- resolving the session read
+#    this row already.
+GET {{api}}/me
+
+###
+# @name setPreferences
+# 3. Send only what changes. The answer is the whole profile as it now stands,
+#    so a settings screen needs no follow-up read.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "language": "km",
+  "darkMode": true,
+  "defaultCurrency": "KHR"
+}
+
+###
+# @name readBack
+# 4. A second request, to prove it was stored rather than echoed.
+GET {{api}}/me
+
+###
+# @name onlyOneField
+# 5. Everything left out is left alone: only darkMode moves here.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "darkMode": false
+}
+
+###
+# @name trimsTheName
+# 6. Trimmed, the same way register does.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "fullName": "  Sok Dara  "
+}
+
+###
+# @name emptyBody
+# 7. 422 on "(body)": give at least one field to change.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{}
+
+###
+# @name badTimezone
+# 8. 422: must be an IANA time zone name. Checked against what this runtime
+#    actually knows, not a hand-kept list -- every "which day" answer in the API
+#    is worked out in it, so an unknown name would quietly produce wrong months.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "timezone": "Mars/Olympus_Mons"
+}
+
+###
+# @name cannotChangeEmail
+# 9. 422. The address is the account's identity and the route a password reset
+#    takes, so moving it needs a confirm-the-new-address flow v1 does not have.
+#    One typo would otherwise lock somebody out of their own account for good.
+#
+#    Two details come back: the unrecognised key, and "give at least one field"
+#    -- because once the unknown key is dropped there is nothing left. Show the
+#    first.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "someone-else@example.com"
+}
+
+###
+# @name emptyName
+# 10. 422: a name of only spaces is not a name.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "fullName": "   "
+}
+
+###
+# ---------------------------------------------------------------------------
+# The timezone is not a cosmetic preference
+# ---------------------------------------------------------------------------
+
+###
+# @name categories
+GET {{api}}/categories
+
+@food = {{categories.response.body.data.0.id}}
+
+###
+# @name lateTaxi
+# 11. 17:30 UTC on 30 September is 00:30 on 1 OCTOBER in Phnom Penh. One
+#     instant, two calendar days -- and two different months.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Late taxi",
+  "currency": "USD",
+  "amount": "9.00",
+  "paymentMethod": "cash",
+  "spentAt": "2026-09-30T17:30:00.000Z"
+}
+
+###
+# @name inOctober
+# 12. localDate "2026-10-01", and the expense is in October.
+GET {{api}}/expenses?month=2026-10
+
+###
+# @name notInSeptember
+# 13. meta.total 0.
+GET {{api}}/expenses?month=2026-09
+
+###
+# @name moveToUtc
+# 14. Change the timezone. This edits no stored row.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "timezone": "Etc/UTC"
+}
+
+###
+# @name nowInSeptember
+# 15. The SAME expense now reads localDate "2026-09-30" and sits in September.
+#     `spentAt` is unchanged -- the fact did not move, only the answer to "which
+#     day was that".
+#
+#     So last month's totals, the budget that month is judged against, and
+#     whether an alert fired have all moved too. Confirm a timezone change in
+#     the UI, do not auto-detect it silently, and refresh everything after it.
+GET {{api}}/expenses?month=2026-09
+
+###
+# @name goneFromOctober
+# 16. meta.total 0.
+GET {{api}}/expenses?month=2026-10
+
+###
+# ---------------------------------------------------------------------------
+# Changing the password -- from here on the original password is gone
+# ---------------------------------------------------------------------------
+
+###
+# @name secondDevice
+# 17. Sign in again, so there are two live sessions. Note this request's own
+#     cookie is the one the REST Client will now send, so run step 18 before
+#     relying on the first session again.
+POST {{api}}/auth/login
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+###
+# @name sessions
+# 18. Two rows: this is the screen that answers "what is still signed in".
+GET {{api}}/auth/sessions
+
+###
+# @name wrongCurrentPassword
+# 19. 401 INVALID_CREDENTIALS -- the same code and message as a failed login, so
+#     neither reply tells an attacker anything the other does not. NOT a 422:
+#     the value is well-formed, the credential is wrong.
+#
+#     The current password is required even though this request already carries
+#     a valid session. A session proves the browser was signed in at some point;
+#     it does not prove the person at the keyboard is the owner.
+PUT {{api}}/me/password
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "currentPassword": "nope-not-this-one",
+  "newPassword": "{{newPassword}}"
+}
+
+###
+# @name sameAsCurrent
+# 20. 422 on newPassword: must be different from the current password.
+PUT {{api}}/me/password
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "currentPassword": "{{password}}",
+  "newPassword": "{{password}}"
+}
+
+###
+# @name tooShort
+# 21. 422 on newPassword: must be at least 12 characters. Same rules as
+#     registration. The CURRENT password is deliberately not checked against
+#     them -- an account may predate a change to the rules.
+PUT {{api}}/me/password
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "currentPassword": "{{password}}",
+  "newPassword": "short"
+}
+
+###
+# @name changePassword
+# 22. 204, with no body. The profile has not changed and this session still
+#     works, so there is nothing to report.
+#
+#     Every OTHER session is now signed out: somebody changing a password is
+#     often doing it because they think someone else has the old one, and
+#     leaving those sessions alive would mean the change secured nothing.
+PUT {{api}}/me/password
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "currentPassword": "{{password}}",
+  "newPassword": "{{newPassword}}"
+}
+
+###
+# @name stillSignedIn
+# 23. 200. The session that asked for the change survives -- signing the user
+#     out of the app they are holding is how you teach people never to change
+#     their password.
+GET {{api}}/me
+
+###
+# @name sessionsAfter
+# 24. One row left: this one.
+GET {{api}}/auth/sessions
+
+###
+# @name oldPasswordGone
+# 25. 401. The old password no longer works.
+POST {{api}}/auth/login
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+###
+# @name newPasswordWorks
+# 26. 200.
+POST {{api}}/auth/login
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{newPassword}}"
+}
+
+###
+# @name noCsrfHeader
+# 27. 403. A state-changing request needs the header.
+PATCH {{api}}/me
+Content-Type: application/json
+
+{
+  "darkMode": true
+}
+
+###
+# @name noSession
+# 28. 401 without a cookie.
+GET {{api}}/me
+Cookie:

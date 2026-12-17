@@ -21,7 +21,12 @@ import { CURRENCIES, LANGUAGES, DEFAULT_TIMEZONE } from '../../config/constants'
 export const PASSWORD_MIN_LENGTH = 12;
 export const PASSWORD_MAX_LENGTH = 256;
 
-const password = z
+/**
+ * Exported because the profile module (M10) changes a password under the same
+ * rules registration sets. Two copies of "at least twelve characters" is two
+ * places to forget when the rule changes.
+ */
+export const passwordRule = z
   .string()
   .min(PASSWORD_MIN_LENGTH, `must be at least ${PASSWORD_MIN_LENGTH} characters`)
   .max(PASSWORD_MAX_LENGTH, `must be at most ${PASSWORD_MAX_LENGTH} characters`)
@@ -42,7 +47,7 @@ const email = z
   .max(254, 'must be at most 254 characters')
   .openapi({ example: 'sok@example.com' });
 
-const fullName = z
+export const fullNameRule = z
   .string()
   .trim()
   .min(1, 'is required')
@@ -54,7 +59,7 @@ const fullName = z
  * against a list kept by hand -- "today" and "this month" are worked out in it,
  * so an unknown name would quietly produce the wrong month boundaries.
  */
-const timezone = z
+export const timezoneRule = z
   .string()
   .trim()
   .min(1)
@@ -86,12 +91,12 @@ export type UserResponse = z.infer<typeof userResponseSchema>;
 export const registerBodySchema = z
   .object({
     email,
-    password,
-    fullName,
+    password: passwordRule,
+    fullName: fullNameRule,
     /** Preselected for new spending items; changeable later in the profile. */
     defaultCurrency: z.enum(CURRENCIES).default('USD'),
     language: z.enum(LANGUAGES).default('en'),
-    timezone: timezone.default(DEFAULT_TIMEZONE),
+    timezone: timezoneRule.default(DEFAULT_TIMEZONE),
   })
   .strict()
   // A password that contains the address is the single most common weak
@@ -127,7 +132,7 @@ export const resetPasswordBodySchema = z
       .max(128)
       .regex(/^[A-Za-z0-9_-]+$/, 'is not a valid reset token')
       .openapi({ example: 'yR8n...' }),
-    password,
+    password: passwordRule,
   })
   .strict();
 

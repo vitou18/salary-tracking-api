@@ -8,6 +8,70 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Added — Profile and app settings (`/api/v1/me`)
+
+PLAN M10. Guide: [docs/api/profile.md](docs/api/profile.md). Test calls:
+[docs/api/profile.http](docs/api/profile.http).
+
+- `GET /me` — the signed-in user’s profile.
+- `PATCH /me` — `fullName`, `defaultCurrency`, `language`, `timezone`,
+  `darkMode`. Send only what changes; the answer is the whole profile.
+- `PUT /me/password` — change the password. **204**, no body.
+
+**`GET /me` is how you restore a session on page load.** 200 with the profile
+means the cookie is still good; 401 means send the user to Log in. There was no
+way to do this before — the profile only came back from register and login, so a
+reload had nothing to ask. It is the same object those two return, and it costs
+no database round trip: resolving the session read that row already.
+
+### Changing `timezone` moves the history, and the UI must say so
+
+This is the one field on the settings screen that changes what the user sees
+everywhere else. An expense is stored as an **instant**; which calendar day and
+which month it belongs to is worked out in the profile timezone every time it is
+asked. So changing the timezone edits no stored row and re-buckets the whole
+history.
+
+A real example, now a test: an expense stored at `2026-09-30T17:30:00.000Z` is
+`localDate: "2026-10-01"` in `Asia/Phnom_Penh` and `"2026-09-30"` in `Etc/UTC`.
+After the change, `GET /expenses?month=2026-10` goes from one result to none and
+`?month=2026-09` from none to one — so last month’s totals, the budget that month
+is judged against, and whether an alert fired all move with it. `spentAt` is
+untouched: the fact did not move, only the answer to "which day was that".
+
+That is correct, not a bug. But **confirm a timezone change, do not auto-detect
+it silently, and refresh every cached figure afterwards** — somebody on holiday
+has not stopped living where they live.
+
+### A password change signs out the other devices
+
+`PUT /me/password` needs the **current** password, even though the request
+already carries a valid session. A session proves the browser was signed in at
+some point; it does not prove the person at the keyboard is the owner. An
+unattended laptop, a borrowed phone and a stolen cookie all pass the session
+check, and without this any of them could set a new password and own the account
+outright.
+
+A wrong current password is **401 `INVALID_CREDENTIALS`**, the same code and
+message as a failed login. The route is rate limited per account even behind a
+session, because it is the one endpoint that turns a session into a permanent
+credential.
+
+On success **every other session is revoked and the one that asked survives**.
+Leaving the others alive would mean the new password changed nothing for the
+only case that matters — a stolen cookie would keep working for its full thirty
+days. Signing the user out of the app they are holding would teach them never to
+change a password. Tell them what happened; `GET /auth/sessions` shows what is
+left.
+
+### The email address cannot be changed
+
+Not a field on `PATCH /me`, so sending it is a 422. The address is the account’s
+identity and the route a password reset takes, so moving it needs a
+confirm-the-new-address flow v1 does not have (PLAN 10.1 lists five fields and
+no more). Accepting a new address without that flow would let one typo lock
+somebody out of their own account permanently. **Do not render a field for it.**
+
 ### Fixed — the Swagger site could not make a single write
 
 No API behaviour changed. The **spec** was wrong, and in a way that made the

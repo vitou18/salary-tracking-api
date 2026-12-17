@@ -156,6 +156,7 @@ Client, and [CHANGELOG.md](CHANGELOG.md) records what changed.
 | Dashboard         | [docs/api/dashboard.md](docs/api/dashboard.md)   | [docs/api/dashboard.http](docs/api/dashboard.http)   |
 | Reports           | [docs/api/reports.md](docs/api/reports.md)       | [docs/api/reports.http](docs/api/reports.http)       |
 | Alerts            | [docs/api/alerts.md](docs/api/alerts.md)         | [docs/api/alerts.http](docs/api/alerts.http)         |
+| Profile           | [docs/api/profile.md](docs/api/profile.md)       | [docs/api/profile.http](docs/api/profile.http)       |
 
 - **routes** — URL and middleware only
 - **controller** — reads the request, calls the service, sends the response
