@@ -28,10 +28,11 @@ const ONE_CURRENCY =
   'is one amount. USD and KHR totals are reported separately and never converted.';
 
 const LOCAL_DAY =
-  '`spentAt` is an instant; `localDate` is the calendar day that instant falls on ' +
-  '**where the user is**, from the `timezone` on their profile. That is why 23:59 and ' +
-  '00:01 two minutes apart land on different days, and why `?month=` is resolved in ' +
-  "their timezone rather than the server's.";
+  '`spentAt` is an instant; `localDate` and `localTime` are the calendar day and the ' +
+  'clock reading that instant falls on **where the user is**, from the `timezone` on ' +
+  'their profile. That is why 23:59 and 00:01 two minutes apart land on different days, ' +
+  'and why `?month=` is resolved in their timezone rather than the ' +
+  "server's.";
 
 export function expensePaths(registry: OpenAPIRegistry): void {
   const expense = registry.register('Expense', expenseResponseSchema.openapi('Expense'));

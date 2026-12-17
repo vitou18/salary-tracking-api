@@ -210,6 +210,14 @@ describe.skipIf(!hasDatabase)('expenses', () => {
       expect(early.localDate).toBe('2026-12-23');
     });
 
+    it('reports the clock reading from the same timezone as the day', () => {
+      // 16:59Z and 17:01Z are 23:59 and 00:01 in Phnom Penh. A `time` that read
+      // 16:59 next to a `date` of the 22nd would be two fields in two timezones,
+      // which is the bug the CSV export shipped with for about an hour.
+      expect(late.localTime).toBe('23:59');
+      expect(early.localTime).toBe('00:01');
+    });
+
     it('keeps the instant it was given', () => {
       expect(late.spentAt).toBe(LATE_ON_THE_22ND);
       expect(early.spentAt).toBe(EARLY_ON_THE_23RD);

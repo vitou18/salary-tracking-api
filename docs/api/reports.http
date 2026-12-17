@@ -1,0 +1,309 @@
+### Salary Tracking -- Reports (PLAN M8)
+#
+# For the VS Code REST Client extension (humao.rest-client). Click
+# "Send Request" above each block, top to bottom; cookies carry between them.
+#
+# This file builds two months of spending and then reads all three reports off
+# them, so every figure below can be checked against the rows that produced it.
+#
+# Months are fixed rather than relative: the comparison is the point, and a
+# report of "this month against last month" is only readable when you know what
+# went into both.
+
+@host = http://127.0.0.1:8787
+@api = {{host}}/api/v1
+
+@email = reports+{{$timestamp}}@example.com
+@password = correct horse battery staple
+
+@thisMonth = 2026-12
+@lastMonth = 2026-11
+
+###
+# @name register
+# 1. A fresh account in Phnom Penh, with the six starter categories.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Sok Dara",
+  "timezone": "Asia/Phnom_Penh"
+}
+
+###
+# @name categories
+GET {{api}}/categories
+
+@food = {{categories.response.body.data.0.id}}
+@transport = {{categories.response.body.data.1.id}}
+
+###
+# @name setIncome
+# 2. $1,200 and 2,000,000 riel a month. This default applies to every month,
+#    which is why months with no spending still report an income.
+PUT {{api}}/income-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "mode": "fixed",
+  "payday": 1,
+  "defaults": [
+    { "currency": "USD", "amount": "1200.00" },
+    { "currency": "KHR", "amount": "2000000" }
+  ]
+}
+
+###
+# @name foodBudget
+# 3. A $120 food budget. In dollars only -- watch it read as null in the KHR
+#    block of every report below.
+PATCH {{api}}/categories/{{food}}
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "budget": { "currency": "USD", "amount": "120.00" }
+}
+
+###
+# @name lastMonthFood
+# 4. Last month: $120 on food and $50 on transport. 05:00Z is noon in Phnom
+#    Penh -- far enough from both midnights that the local day is not in doubt.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Groceries",
+  "currency": "USD",
+  "amount": "120.00",
+  "paymentMethod": "cash",
+  "spentAt": "{{lastMonth}}-04T05:00:00.000Z"
+}
+
+###
+# @name lastMonthTransport
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{transport}}",
+  "name": "Taxi",
+  "currency": "USD",
+  "amount": "50.00",
+  "paymentMethod": "cash",
+  "spentAt": "{{lastMonth}}-09T05:00:00.000Z"
+}
+
+###
+# @name thisMonthGroceries
+# 5. This month: $95.40 on the 3rd -- well over the $38.70 daily limit, so its
+#    byDay entry comes back overLimit: true.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Groceries",
+  "currency": "USD",
+  "amount": "95.40",
+  "paymentMethod": "cash",
+  "spentAt": "{{thisMonth}}-03T05:00:00.000Z"
+}
+
+###
+# @name thisMonthMarket
+# 6. 82,000 riel. The first riel spending of either month, so KHR food comes
+#    back with previousAmount "0" and changePct null -- up from nothing.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Market",
+  "currency": "KHR",
+  "amount": "82000",
+  "paymentMethod": "cash",
+  "spentAt": "{{thisMonth}}-05T05:00:00.000Z"
+}
+
+###
+# @name thisMonthTransport
+# 7. $25 against $50 last month: change -25.00, changePct -50.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{transport}}",
+  "name": "Bus pass",
+  "currency": "USD",
+  "amount": "25.00",
+  "paymentMethod": "cash",
+  "spentAt": "{{thisMonth}}-08T05:00:00.000Z"
+}
+
+###
+# @name thisMonthDinner
+# 8. $38.55 -- fifteen cents under the daily limit, so this one is NOT
+#    overLimit. Together with the groceries it takes food to $133.95, over the
+#    $120 budget.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Dinner out",
+  "currency": "USD",
+  "amount": "38.55",
+  "paymentMethod": "cash",
+  "spentAt": "{{thisMonth}}-11T05:00:00.000Z"
+}
+
+###
+# @name monthly
+# 9. The month report. Things to look at:
+#      - byDay has all 31 days, most of them "0.00" with count 0.
+#      - the 3rd is overLimit: true, the 11th is not.
+#      - USD food: 133.95 against 120.00, change 13.95, changePct 12,
+#        budget "120.00", overBudget true.
+#      - USD transport: 25.00 against 50.00, change -25.00, changePct -50.
+#      - KHR food: previousAmount "0", changePct null, budget null.
+GET {{api}}/reports/monthly?month={{thisMonth}}
+
+###
+# @name monthlyDefault
+# 10. No month: the month the USER is in, from their profile timezone. On the
+#     1st of a month that is not always the server's month.
+GET {{api}}/reports/monthly
+
+###
+# @name monthlyLastMonth
+# 11. Last month, where this month is the "previous" one -- so food reads
+#     120.00 against 0.00 and transport 50.00 against 0.00.
+GET {{api}}/reports/monthly?month={{lastMonth}}
+
+###
+# @name history
+# 12. Three months. `months` is the x axis; every currency block has one entry
+#     per month in that order, zeroes included. October has income but no
+#     spending, because the income default applies to every month.
+GET {{api}}/reports/history?months=3&endingWith={{thisMonth}}
+
+###
+# @name historyDefault
+# 13. Six months by default (PLAN section 7), ending with the user's month.
+GET {{api}}/reports/history
+
+###
+# @name export
+# 14. The CSV. Not a JSON envelope -- check the response headers:
+#       Content-Type: text/csv; charset=utf-8
+#       Content-Disposition: attachment; filename="salary-tracking-2026-12.csv"
+#       Cache-Control: no-store
+#     The body starts with a UTF-8 byte-order mark so Excel on Windows reads
+#     Khmer category names correctly, and every row ends CRLF.
+#
+#     `date` and `time` are BOTH in the user's timezone: noon in Phnom Penh
+#     reads 2026-12-03,12:00 -- not 05:00, which is the same instant in UTC.
+GET {{api}}/reports/export?month={{thisMonth}}
+
+###
+# @name exportFiltered
+# 15. The same filters as GET /expenses, minus the paging. Export exactly the
+#     rows the screen is showing.
+GET {{api}}/reports/export?month={{thisMonth}}&categoryId={{food}}&currency=USD
+
+###
+# @name exportSearch
+GET {{api}}/reports/export?q=groceries
+
+###
+# @name exportEverything
+# 16. No month: every row the account has, and the filename says so --
+#     salary-tracking-all.csv.
+GET {{api}}/reports/export
+
+###
+# @name formulaInjection
+# 17. A name a spreadsheet would run. The export prefixes it with a single
+#     quote, so the cell opens as text rather than as a live link.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "=HYPERLINK(\"http://evil.example\",\"Click\")",
+  "currency": "USD",
+  "amount": "1.00",
+  "paymentMethod": "cash",
+  "spentAt": "{{thisMonth}}-12T05:00:00.000Z"
+}
+
+###
+# @name exportDefused
+# 18. Look for: "'=HYPERLINK(""http://evil.example"",""Click"")"
+#     -- quoted because it contains commas and quotes, and prefixed because it
+#     would otherwise execute. The date and amount columns are NOT prefixed;
+#     doing that would stop the spreadsheet adding them up.
+GET {{api}}/reports/export?month={{thisMonth}}&q=HYPERLINK
+
+###
+# @name commaAndQuotes
+# 19. RFC 4180 quoting on its own, without the formula guard.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Dinner, with \"friends\"",
+  "currency": "USD",
+  "amount": "2.00",
+  "paymentMethod": "cash",
+  "note": "split three ways",
+  "spentAt": "{{thisMonth}}-13T05:00:00.000Z"
+}
+
+###
+# @name exportQuoted
+# 20. Look for: "Dinner, with ""friends"""
+GET {{api}}/reports/export?month={{thisMonth}}&q=friends
+
+###
+# @name badFormat
+# 21. 422. `format` is an enum, not an ignored parameter -- asking for xlsx
+#     gets an error rather than a CSV named .xlsx.
+GET {{api}}/reports/export?format=xlsx
+
+###
+# @name badMonth
+# 22. 422: month 13 does not exist.
+GET {{api}}/reports/monthly?month=2026-13
+
+###
+# @name tooManyMonths
+# 23. 422: at most 24.
+GET {{api}}/reports/history?months=25
+
+###
+# @name unknownParam
+# 24. 422, with field "(query)": the schemas are strict, so a typo in a
+#     parameter name is an error rather than a silently ignored filter.
+GET {{api}}/reports/monthly?moth={{thisMonth}}
+
+###
+# @name noSession
+# 25. 401 without a cookie. Reports are somebody's money.
+GET {{api}}/reports/monthly
+Cookie:

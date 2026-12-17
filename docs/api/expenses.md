@@ -55,7 +55,7 @@ mis-tap. The database agrees (`amount > 0`), so this cannot slip past.
 
 ---
 
-## 2. Read this second: `spentAt` and `localDate`
+## 2. Read this second: `spentAt`, `localDate` and `localTime`
 
 An expense has two time fields and they answer different questions.
 
@@ -63,6 +63,10 @@ An expense has two time fields and they answer different questions.
 - **`localDate`** is the calendar day that instant falls on **where the user
   is**, from the `timezone` on their profile — `2026-12-22`. It is the fact read
   from somewhere.
+- **`localTime`** is the clock reading from that same somewhere — `23:59`. It is
+  the same shift as `localDate`, just not truncated to the day, so the two can
+  never name different moments. Clients that format `spentAt` themselves can
+  ignore it; the CSV export cannot, so it is part of the contract.
 
 Phnom Penh is UTC+7, so these two instants are **two minutes apart** and belong
 to different days:
@@ -104,6 +108,7 @@ _with an offset_ to backdate one.
       "amount": "4.75",
       "spentAt": "2026-12-17T10:30:00.000Z",
       "localDate": "2026-12-17",
+      "localTime": "17:30",
       "paymentMethod": "cash",
       "note": null,
       "category": {

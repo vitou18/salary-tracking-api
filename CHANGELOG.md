@@ -8,6 +8,73 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Added — Reports (`/api/v1/reports/*`)
+
+PLAN M8. Guide: [docs/api/reports.md](docs/api/reports.md). Test calls:
+[docs/api/reports.http](docs/api/reports.http).
+
+- `GET /reports/monthly?month=` — a day-by-day series for the month and each
+  category set beside what it was the month before, per currency.
+- `GET /reports/history?months=&endingWith=` — income, spending and remaining
+  per month. Six months by default, 24 at most.
+- `GET /reports/export?month=&categoryId=&currency=&q=` — the rows as CSV.
+
+Three things in `/reports/monthly` that decide how the charts are built:
+
+- **`byDay` is the whole month**, in order, including days with nothing spent.
+  No client has to fill gaps or work out how long February is.
+- **`overLimit` is computed server-side** per day, so a bar drawn red and a
+  figure read as over cannot disagree about the rounding.
+- **`byCategory` includes categories spent in _either_ month.** One used last
+  month and not this one arrives with `amount: "0.00"` and a negative
+  `change` — "you stopped spending on this" is the most useful thing a
+  comparison can say, and a list built from this month alone cannot say it.
+
+`changePct` is `null` when the previous month was zero. Up from nothing is not
+up 100 % and not up ∞ %; it has no percentage, and the UI should say "new".
+
+In `/reports/history`, **`months` is the x axis**: every currency block has one
+entry per month in that list, in that order, with no gaps. Zip by index.
+
+### The CSV export is a file, not an envelope
+
+`GET /reports/export` is the one documented exception to `{ "data": ... }`. It
+answers `text/csv; charset=utf-8` with a `Content-Disposition` filename (which
+is in `Access-Control-Expose-Headers`, so a browser client can read it) and
+`Cache-Control: no-store`.
+
+Four decisions worth knowing before you parse or style it:
+
+- **Two amount columns — `amount_usd` and `amount_khr` — not one amount beside
+  a currency.** Somebody will select a column and total it. With a single
+  column that total silently adds dollars to riel, which is the one thing this
+  app refuses to do. Split in two, a mixed total is not expressible.
+- **`date` and `time` are both the user’s local clock**, from the same
+  timezone shift. A `time` read off the UTC instant would say `05:00` beside a
+  `date` of `2026-12-03` for money spent at noon in Phnom Penh.
+- **The file opens with a UTF-8 byte-order mark**, so Excel on Windows reads a
+  Khmer category name as Khmer. Rows end CRLF, per RFC 4180. Note that
+  `fetch()`'s `response.text()` strips the mark; read `arrayBuffer()` to see it.
+- **Text a person wrote that begins `=`, `+`, `-`, `@`, tab or CR is prefixed
+  with a single quote**, so a name like `=HYPERLINK(...)` opens as text rather
+  than as a live link. Dates and amounts are deliberately _not_ prefixed —
+  that would turn a number the spreadsheet can add into text it cannot.
+
+An export the filters match more than **10,000** rows of is refused with a 422
+naming the limit, rather than truncated. A short file that looks complete is
+worse than no file: somebody totals it and files the total.
+
+### Added — `localTime` on every expense
+
+`GET /expenses`, `POST /expenses` and friends now return `localTime` — `HH:MM`
+on the user’s own clock — alongside `localDate`. Same timezone shift, not
+truncated to the day, so the two can never name different moments. Clients that
+format `spentAt` themselves can ignore it; a CSV generated on the server
+cannot, which is why it is part of the contract rather than assembled in the
+exporter.
+
+Additive: no existing field changed.
+
 ### Added — Dashboard (`/api/v1/dashboard`)
 
 PLAN M7. Guide: [docs/api/dashboard.md](docs/api/dashboard.md). Test calls:

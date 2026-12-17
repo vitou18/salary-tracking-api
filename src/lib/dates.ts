@@ -104,3 +104,61 @@ export function daysRemainingIn(month: ParsedMonth, today: string): number {
 
   return total - Number(today.slice(8, 10)) + 1;
 }
+
+/**
+ * The month `delta` months away, as `-1` for the previous one.
+ *
+ * Built from the year and month numbers rather than by adding to a `Date`,
+ * because adding a month to the 31st of a month is a different question with a
+ * different answer -- and the only thing wanted here is "which month comes
+ * before December". `Math.floor` keeps the arithmetic right for negative
+ * deltas that cross a year.
+ *
+ * Returns `null` outside the year range, so a caller asking for 24 months of
+ * history from January 2000 is told rather than handed `1998-01`.
+ */
+export function shiftMonth(month: ParsedMonth, delta: number): ParsedMonth | null {
+  const zeroBased = month.year * 12 + (month.monthOfYear - 1) + delta;
+  const year = Math.floor(zeroBased / 12);
+  const monthOfYear = (zeroBased % 12) + 1;
+
+  if (!isValidYear(year)) return null;
+
+  const padded = String(monthOfYear).padStart(2, '0');
+
+  return {
+    month: `${year}-${padded}`,
+    year,
+    monthOfYear,
+    firstDay: `${year}-${padded}-01`,
+  };
+}
+
+/**
+ * `count` months ending with `month`, oldest first -- what a history chart
+ * draws along its x axis. Months that fall outside the year range are left out
+ * rather than clamped, so the series never contains a month this app refuses to
+ * talk about.
+ */
+export function monthsEndingWith(month: ParsedMonth, count: number): ParsedMonth[] {
+  const months: ParsedMonth[] = [];
+
+  for (let offset = count - 1; offset >= 0; offset -= 1) {
+    const shifted = shiftMonth(month, -offset);
+    if (shifted) months.push(shifted);
+  }
+
+  return months;
+}
+
+/** Every date of a month as `YYYY-MM-DD`, so a daily series has no gaps. */
+export function datesInMonth(month: ParsedMonth): string[] {
+  const total = daysInMonth(month.year, month.monthOfYear);
+  const dates: string[] = [];
+
+  for (let day = 1; day <= total; day += 1) {
+    dates.push(`${month.month}-${String(day).padStart(2, '0')}`);
+  }
+
+  return dates;
+}

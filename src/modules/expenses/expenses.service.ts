@@ -35,6 +35,7 @@ interface ExpenseRow {
   amount: string;
   spent_at: Date;
   local_date: string;
+  local_time: string;
   payment_method: ExpenseResponse['paymentMethod'];
   note: string | null;
   category_id: string;
@@ -52,13 +53,17 @@ interface ExpenseRow {
  * fetched separately. They are two fragments rather than one because the list
  * adds `count(*) over ()` to the select list, which has to go *before* `from`.
  *
- * `local_date` is computed rather than stored. Storing it would be a second
- * copy of the truth that goes stale the moment a user changes their timezone,
- * and the whole point of `spent_at timestamptz` is that the instant is the fact.
+ * `local_date` and `local_time` are computed rather than stored. Storing them
+ * would be a second copy of the truth that goes stale the moment a user
+ * changes their timezone, and the whole point of `spent_at timestamptz` is
+ * that the instant is the fact. Both apply the same `at time zone` shift -
+ * `user_local_date` is that shift cast to a date - so they cannot disagree
+ * about which day the clock reading belongs to.
  */
 const EXPENSE_COLUMNS = (tx: Tx) => tx`
   e.id, e.name, e.currency, e.amount, e.spent_at,
   to_char(public.user_local_date(e.spent_at, u.timezone), 'YYYY-MM-DD') as local_date,
+  to_char(e.spent_at at time zone u.timezone, 'HH24:MI') as local_time,
   e.payment_method, e.note,
   e.category_id, c.name as category_name, c.color as category_color,
   c.archived_at as category_archived_at,
@@ -86,6 +91,7 @@ function toResponse(row: ExpenseRow): ExpenseResponse {
     amount: formatAmount(row.amount, row.currency),
     spentAt: row.spent_at.toISOString(),
     localDate: row.local_date,
+    localTime: row.local_time,
     paymentMethod: row.payment_method,
     note: row.note,
     category: {

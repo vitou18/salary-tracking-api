@@ -102,6 +102,14 @@ export const expenseResponseSchema = z.object({
    * the UI and a day grouping in a report can never disagree.
    */
   localDate: z.string().openapi({ example: '2026-12-17' }),
+  /**
+   * The clock time where the user is, as `HH:MM` on a 24-hour clock. The
+   * same shift as `localDate`, not truncated to the day, so the two always
+   * name one moment in one timezone. A client formatting `spentAt` itself
+   * can ignore it; a CSV export cannot, which is why it is here and not
+   * assembled in the exporter.
+   */
+  localTime: z.string().openapi({ example: '17:30' }),
   paymentMethod: z.enum(PAYMENT_METHODS).openapi({ example: 'cash' }),
   note: z.string().nullable().openapi({ example: null }),
   /** The category it is filed under, inlined so a list needs no second request. */
