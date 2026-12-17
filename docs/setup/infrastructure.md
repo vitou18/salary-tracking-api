@@ -20,20 +20,21 @@ Work through it twice: once for **dev** (also used by staging) and once for
    new project — and it sets the latency of every single request for the life of
    the app.
 
-   This is not a small effect. The first dev project was created in
-   `eu-west-1`, and from Phnom Penh:
+   This is not a small effect, and it has been measured both ways. The first
+   dev project went to `eu-west-1`; it was recreated in `ap-southeast-1`. From
+   Phnom Penh:
 
-   |                                  | `eu-west-1`    |
-   | -------------------------------- | -------------- |
-   | Connect + one query, cold        | 1,790–2,035 ms |
-   | `/health` through `wrangler dev` | 1,539 ms       |
-   | The auth test suite              | ~200 s         |
+   |                                       | `eu-west-1`    | `ap-southeast-1` |
+   | ------------------------------------- | -------------- | ---------------- |
+   | Connect + one query, cold             | 1,790–2,035 ms | **133–284 ms**   |
+   | A second query on the same connection | —              | **26–35 ms**     |
+   | `/health` through `wrangler dev`      | 1,539 ms       | **155–237 ms**   |
+   | The whole test suite                  | 205 s          | **42 s**         |
 
    Most of the cold figure is the TLS handshake, which Hyperdrive absorbs in
    production by keeping warm connections at the edge. What it cannot absorb is
-   the distance: every query still crosses to Europe and back, and the dashboard
-   runs several per request. Singapore is roughly a tenth of that round trip
-   from Cambodia.
+   the distance: every query still crosses to the region and back, and the
+   dashboard runs several per request.
 
    Choose the region nearest the people using the app, not the one nearest you.
 

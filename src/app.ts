@@ -12,6 +12,7 @@ import { API_PREFIX } from './config/constants';
 import { healthRouter } from './modules/health/health.routes';
 import { diagnosticsRouter } from './modules/diagnostics/diagnostics.routes';
 import { authRouter } from './modules/auth/auth.routes';
+import { incomeRouter } from './modules/income/income.routes';
 
 /** JSON bodies are small -- a spending item, a settings object. */
 const BODY_LIMIT = 64 * 1024;
@@ -91,6 +92,7 @@ export function createApp(): Express {
   // Refuses to answer outside `wrangler dev` (PLAN 0.3 measurements).
   api.use(diagnosticsRouter);
   api.use(authRouter);
+  api.use(incomeRouter);
   // Feature routers are mounted here as each module lands (PLAN section 9).
   app.use(API_PREFIX, api);
 

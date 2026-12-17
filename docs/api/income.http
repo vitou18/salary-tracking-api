@@ -1,0 +1,251 @@
+### Salary Tracking -- Income (PLAN M4)
+#
+# For the VS Code REST Client extension (humao.rest-client). Click
+# "Send Request" above each block, top to bottom. The extension keeps cookies
+# between requests, so the sign-in below carries through the rest of the file.
+#
+# The one rule this module implements:
+#   a month's income, per currency = the override for that month if there is
+#   one, the default otherwise.
+#
+# Requests 6-10 demonstrate exactly that, in order.
+
+@host = http://127.0.0.1:8787
+@api = {{host}}/api/v1
+
+@email = income+{{$timestamp}}@example.com
+@password = correct horse battery staple
+
+###
+# @name register
+# 1. An account to work with. Registering signs it in.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Sok Dara",
+  "defaultCurrency": "USD",
+  "timezone": "Asia/Phnom_Penh"
+}
+
+###
+# @name settingsAtRegister
+# 2. The row already exists, created with the account. `defaults` is empty:
+#    no income recorded, which is NOT the same as an income of zero.
+GET {{api}}/income-settings
+
+###
+# @name setDefaults
+# 3. Paid in both currencies. Note USD comes back as "1200.00" and KHR as
+#    "2000000" -- riel has no subunit, so it is written without decimals.
+PUT {{api}}/income-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "mode": "fixed",
+  "payday": 25,
+  "defaults": [
+    { "currency": "USD", "amount": "1200" },
+    { "currency": "KHR", "amount": "2000000" }
+  ]
+}
+
+###
+# @name rielWithAFraction
+# 4. 422, not a rounding: the API will not quietly change what was typed.
+#    Look at details[0].field -- it points at the entry in the array you sent.
+PUT {{api}}/income-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "mode": "fixed",
+  "payday": 25,
+  "defaults": [{ "currency": "KHR", "amount": "1000.50" }]
+}
+
+###
+# @name paydayOutOfRange
+# 5. 422. Paydays are 1-28, so every month has one.
+PUT {{api}}/income-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "mode": "fixed",
+  "payday": 31,
+  "defaults": [{ "currency": "USD", "amount": "1200.00" }]
+}
+
+###
+# @name decemberBeforeOverride
+# 6. THE RULE, part one: no override, so both currencies come from the
+#    default. Every amount says source: "default".
+GET {{api}}/income/2026-12
+
+###
+# @name overrideDecemberUsd
+# 7. THE RULE, part two: override December's dollars only.
+PUT {{api}}/monthly-incomes/2026-12
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "amounts": [
+    { "currency": "USD", "amount": "1500.00", "note": "Year-end bonus" }
+  ]
+}
+
+###
+# @name decemberAfterOverride
+# 8. USD is now source: "override" at 1500.00, while KHR is still
+#    source: "default" at 2000000. Overriding one currency does not drag the
+#    other with it.
+GET {{api}}/income/2026-12
+
+###
+# @name novemberIsUntouched
+# 9. And no other month moved.
+GET {{api}}/income/2026-11
+
+###
+# @name deleteDecemberOverride
+# 10. THE RULE, part three: remove the override and December falls back to the
+#     default. 204.
+DELETE {{api}}/monthly-incomes/2026-12
+X-Requested-With: salary-tracking
+
+###
+# @name decemberBackToDefault
+# 11. Back to 1200.00, source: "default".
+GET {{api}}/income/2026-12
+
+###
+# @name deleteAgain
+# 12. 404: nothing left to delete. The UI is removing something it has just
+#     listed, so nothing there means the list is stale.
+DELETE {{api}}/monthly-incomes/2026-12
+X-Requested-With: salary-tracking
+
+###
+# @name overrideBothCurrencies
+# 13. A note belongs to the amount, not the month: the stored row is one per
+#     (month, currency), so the two can differ.
+PUT {{api}}/monthly-incomes/2026-06
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "amounts": [
+    { "currency": "USD", "amount": "1100.00", "note": "Half a month of overtime" },
+    { "currency": "KHR", "amount": "2500000", "note": "Festival bonus" }
+  ]
+}
+
+###
+# @name replaceDropsTheOther
+# 14. PUT replaces. Sending USD alone removes the KHR override, so June's riel
+#     income goes back to the default. Check with request 15.
+PUT {{api}}/monthly-incomes/2026-06
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "amounts": [{ "currency": "USD", "amount": "1150.00", "note": null }]
+}
+
+###
+# @name juneAfterReplace
+# 15. USD overridden, KHR back to default.
+GET {{api}}/income/2026-06
+
+###
+# @name emptyAmounts
+# 16. 422, not a silent delete. There is one way to say "use the default" and
+#     it is DELETE.
+PUT {{api}}/monthly-incomes/2026-06
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "amounts": [] }
+
+###
+# @name listOverridesForTheYear
+# 17. Only months that have an override. June, from request 14.
+GET {{api}}/monthly-incomes?year=2026
+
+###
+# @name listThisYear
+# 18. No `year`: the year the USER is in, from the timezone on their profile.
+GET {{api}}/monthly-incomes
+
+###
+# @name overrideForAMonthWithNone
+# 19. 404. Normal, not an error: the month takes the default. Use
+#     GET /income/{month} when you want the figure rather than the override.
+GET {{api}}/monthly-incomes/2026-03
+
+###
+# @name notAMonth
+# 20. 422. Months are YYYY-MM.
+GET {{api}}/income/2026-13
+
+###
+# @name paidInRielOnly
+# 21. Clearing USD from the defaults. After this, GET /income/2026-03 reports
+#     KHR alone -- USD is ABSENT, not zero, and reports leave it out entirely.
+PUT {{api}}/income-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "mode": "monthly",
+  "payday": 25,
+  "defaults": [{ "currency": "KHR", "amount": "2000000" }]
+}
+
+###
+# @name marchInRielOnly
+# 22. One entry, not two with a zero.
+GET {{api}}/income/2026-03
+
+###
+# @name zeroIsNotAbsent
+# 23. An override of zero is a real statement -- "I earned nothing in dollars
+#     that month" -- and it beats the default. Compare with request 22.
+PUT {{api}}/monthly-incomes/2026-03
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "amounts": [{ "currency": "USD", "amount": "0", "note": "Unpaid leave" }]
+}
+
+###
+# @name marchWithZeroUsd
+# 24. USD is now "0.00", source "override". A report must show that rather
+#     than the usual salary.
+GET {{api}}/income/2026-03
+
+###
+# @name withoutTheCsrfHeader
+# 25. 403 CSRF_FAILED. Every PUT and DELETE needs the header.
+PUT {{api}}/income-settings
+Content-Type: application/json
+
+{ "mode": "fixed", "payday": 1, "defaults": [] }
+
+###
+# @name withoutASession
+# 26. Sign out, then anything here is 401.
+POST {{api}}/auth/logout
+X-Requested-With: salary-tracking
+
+###
+# @name settingsAfterLogout
+# 27. 401 SESSION_EXPIRED.
+GET {{api}}/income-settings

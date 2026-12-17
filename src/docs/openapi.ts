@@ -7,6 +7,7 @@ import { z } from '../lib/zod';
 import { API_PREFIX } from '../config/constants';
 import { healthPaths } from '../modules/health/health.docs';
 import { authPaths } from '../modules/auth/auth.docs';
+import { incomePaths } from '../modules/income/income.docs';
 
 /**
  * PLAN section 8: `openapi.json` is generated from the same Zod schemas the
@@ -87,6 +88,7 @@ export function buildRegistry(): OpenAPIRegistry {
   // Module docs. Add one line per module as it lands (PLAN section 9).
   healthPaths(registry);
   authPaths(registry);
+  incomePaths(registry);
 
   return registry;
 }

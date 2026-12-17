@@ -1,16 +1,26 @@
-import { SELF, env } from 'cloudflare:test';
 import { afterAll, describe, expect, it } from 'vitest';
-import { withConnection, withUser, type Sql } from '../src/lib/db';
+import { withUser } from '../src/lib/db';
 import { sha256Hex } from '../src/lib/password';
-import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE, SESSION_COOKIE_NAME } from '../src/config/constants';
+import { SESSION_COOKIE_NAME } from '../src/config/constants';
+import {
+  Accounts,
+  call,
+  connect,
+  freshIp,
+  hasDatabase,
+  PASSWORD,
+  sessionCookie,
+  type Registered,
+} from './helpers/api';
 
 /**
  * PLAN 2.3: register -> login -> logout; the reset flow; tokens never appear in
  * a response body; the cookie's flags; a request without the CSRF header
  * refused; an expired cookie; two users isolated.
  *
- * Everything goes through `SELF.fetch`, so each assertion is about the real
- * Worker: inbound fetch, Express, Postgres through Hyperdrive, and back.
+ * Everything goes through `SELF.fetch` (see tests/helpers/api.ts), so each
+ * assertion is about the real Worker: inbound fetch, Express, Postgres through
+ * Hyperdrive, and back.
  *
  * The guard tests need no database -- they are refused before any query -- so
  * they always run. The flow tests need one:
@@ -18,105 +28,11 @@ import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE, SESSION_COOKIE_NAME } from '../src
  *     TEST_DATABASE_URL="postgresql://salary_app:...@host:5432/postgres" pnpm test
  */
 
-const bindings = env as unknown as { HAS_TEST_DATABASE?: string; HYPERDRIVE: Hyperdrive };
-const hasDatabase = bindings.HAS_TEST_DATABASE === 'true';
+const accounts = new Accounts();
 
-const ORIGIN = 'http://localhost:5173';
-const API = 'https://api.test/api/v1';
-const PASSWORD = 'a-long-enough-password';
+const uniqueEmail = (label: string): string => accounts.uniqueEmail(`auth-${label}`);
 
-/** Addresses created by this file, so `afterAll` can clear up after itself. */
-const created = new Set<string>();
-
-function uniqueEmail(label: string): string {
-  const address = `auth-${label}-${crypto.randomUUID()}@test.local`;
-  created.add(address);
-  return address;
-}
-
-/**
- * A fresh caller address per request.
- *
- * `AUTH_RATE_LIMITER` is bound in the test pool and really does allow only ten
- * attempts a minute per IP, so a suite that looked like one caller would spend
- * its budget after a handful of tests and the rest would get 429. Each request
- * therefore arrives from its own address, which is also what the suite means:
- * these are separate people signing up, not one person retrying.
- *
- * `cf-connecting-ip` is the header the edge sets and `clientIp()` reads.
- * 10.0.0.0/8 is private, so no value here can be mistaken for a real address.
- */
-function freshIp(): string {
-  const octet = (): number => Math.floor(Math.random() * 256);
-  return `10.${octet()}.${octet()}.${octet()}`;
-}
-
-interface Call {
-  method?: string;
-  body?: unknown;
-  cookie?: string;
-  /** Leave the CSRF header off, to prove it is required. */
-  omitCsrf?: boolean;
-  origin?: string | null;
-  /** Pass the same address twice to share a rate-limit budget on purpose. */
-  ip?: string;
-}
-
-async function call(path: string, options: Call = {}): Promise<Response> {
-  const method = options.method ?? 'GET';
-  const headers = new Headers();
-
-  if (options.origin !== null) headers.set('Origin', options.origin ?? ORIGIN);
-  if (!options.omitCsrf) headers.set(CSRF_HEADER_NAME, CSRF_HEADER_VALUE);
-  if (options.cookie) headers.set('Cookie', options.cookie);
-  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
-  headers.set('CF-Connecting-IP', options.ip ?? freshIp());
-
-  return SELF.fetch(`${API}${path}`, {
-    method,
-    headers,
-    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-  });
-}
-
-/** The `st_session` cookie as a `Cookie` header, plus the raw Set-Cookie line. */
-function sessionCookie(response: Response): { header: string; raw: string } {
-  const raw = response.headers
-    .getSetCookie()
-    .find((line) => line.startsWith(`${SESSION_COOKIE_NAME}=`));
-
-  if (!raw) throw new Error(`no ${SESSION_COOKIE_NAME} cookie on the response`);
-
-  const value = raw.slice(0, raw.indexOf(';') === -1 ? undefined : raw.indexOf(';'));
-  return { header: value, raw };
-}
-
-function connect<T>(fn: (sql: Sql) => Promise<T>): Promise<T> {
-  return withConnection(bindings.HYPERDRIVE.connectionString, fn);
-}
-
-interface Registered {
-  id: string;
-  email: string;
-  cookie: string;
-  raw: string;
-}
-
-async function registerUser(label: string): Promise<Registered> {
-  const email = uniqueEmail(label);
-
-  const response = await call('/auth/register', {
-    method: 'POST',
-    body: { email, password: PASSWORD, fullName: `Test ${label}` },
-  });
-
-  expect(response.status).toBe(201);
-
-  const body = await response.json<{ data: { id: string } }>();
-  const cookie = sessionCookie(response);
-
-  return { id: body.data.id, email, cookie: cookie.header, raw: cookie.raw };
-}
+const registerUser = (label: string): Promise<Registered> => accounts.register(`auth-${label}`);
 
 // ---------------------------------------------------------------------------
 // Guards: refused before anything reaches Postgres, so these always run.
@@ -285,21 +201,7 @@ describe('an unauthenticated request', () => {
 
 describe.skipIf(!hasDatabase)('auth flows', () => {
   afterAll(async () => {
-    if (created.size === 0) return;
-
-    // Each account deletes itself, under its own `app.user_id`; sessions,
-    // categories and settings cascade.
-    await connect(async (sql) => {
-      for (const email of created) {
-        const [account] = await sql<{ id: string }[]>`
-          select id from auth_find_user_by_email(${email})
-        `;
-        if (!account) continue;
-        await withUser(sql, account.id, async (tx) => {
-          await tx`delete from users`;
-        });
-      }
-    });
+    await accounts.cleanUp();
   });
 
   it('registers, signs in and signs out again', async () => {

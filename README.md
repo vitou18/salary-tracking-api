@@ -129,9 +129,10 @@ One guide per module, written to be read without asking us anything
 (PLAN section 8). Each has a companion `.http` file for the VS Code REST
 Client, and [CHANGELOG.md](CHANGELOG.md) records what changed.
 
-| Module            | Guide                                | Test calls                               |
-| ----------------- | ------------------------------------ | ---------------------------------------- |
-| Auth and accounts | [docs/api/auth.md](docs/api/auth.md) | [docs/api/auth.http](docs/api/auth.http) |
+| Module            | Guide                                    | Test calls                                   |
+| ----------------- | ---------------------------------------- | -------------------------------------------- |
+| Auth and accounts | [docs/api/auth.md](docs/api/auth.md)     | [docs/api/auth.http](docs/api/auth.http)     |
+| Income            | [docs/api/income.md](docs/api/income.md) | [docs/api/income.http](docs/api/income.http) |
 
 - **routes** — URL and middleware only
 - **controller** — reads the request, calls the service, sends the response

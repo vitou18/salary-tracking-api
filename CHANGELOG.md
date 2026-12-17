@@ -8,6 +8,34 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Added — Income (`/api/v1/income-settings`, `/monthly-incomes`, `/income/{month}`)
+
+PLAN M4. Guide: [docs/api/income.md](docs/api/income.md). Test calls:
+[docs/api/income.http](docs/api/income.http).
+
+- `GET`/`PUT /income-settings` — default income per currency, mode and payday.
+- `GET /monthly-incomes?year=` — the months that have an override.
+- `GET`/`PUT`/`DELETE /monthly-incomes/{month}` — one month's override.
+- `GET /income/{month}` — **what a month's income actually works out to**, per
+  currency, each amount saying whether it came from an `override` or the
+  `default`.
+
+Three things to build against:
+
+- **Income is a list, one entry per currency, not a figure.** A currency with no
+  entry means no income in it at all, which is not the same as zero: reports
+  leave that currency out rather than showing totals of `0`.
+- **Amounts are strings, written the way each currency is.** USD takes two
+  decimals, KHR none — riel has no subunit in circulation, so
+  `{"currency": "KHR", "amount": "1000.50"}` is a 422, not a rounding.
+- **Both `PUT`s replace rather than merge.** A currency left out of the body is
+  cleared, which is how "I no longer earn in riel" is said. Read, modify, send
+  the whole thing back.
+
+Use `GET /income/{month}` whenever you need the figure. Do not reimplement
+"override, else default" in the UI — the dashboard and reports go through the
+same service function, so nothing can disagree about what a month's income was.
+
 ### Added — Auth and accounts (`/api/v1/auth/*`)
 
 PLAN M2. Guide: [docs/api/auth.md](docs/api/auth.md). Test calls:

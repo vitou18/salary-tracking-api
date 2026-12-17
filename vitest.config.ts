@@ -58,24 +58,22 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts'],
     /**
-     * Database-backed tests talk to a real Postgres, and the default 5 s is not
-     * enough when that database is on another continent: a connect plus one
-     * query to eu-west-1 from south-east Asia measured ~1.8 s, almost all of it
-     * the TLS handshake, and the row-level security setup runs several
-     * statements in sequence.
-     *
-     * It is worse than that for the end-to-end auth tests, which go through
+     * Database-backed tests talk to a real Postgres over the network, and the
+     * default 5 s is tight for an end-to-end test that goes through
      * `SELF.fetch`: locally, Hyperdrive has no pool and opens a fresh
-     * connection per request, so every single call pays the handshake again.
-     * Registering an account is one connection plus six statements, and a test
-     * that registers two users and then exercises both runs to about 30 s.
+     * connection per request, so every call pays the TLS handshake again, and
+     * registering an account is one connection plus six statements.
      *
-     * Production does not pay this: Hyperdrive keeps warm connections at the
-     * edge, so a request pays query round trips but not the handshake. The
-     * figures above are the argument for moving the database to a region near
-     * its users rather than for raising this number again.
+     * 15 s is generous against the dev project in `ap-southeast-1`, where a
+     * connect-plus-query measures 133-284 ms and a warm query 26-35 ms. It was
+     * 60 s while that project was in `eu-west-1`, at 1,790-2,035 ms a
+     * connection -- which is what moving the region bought: the whole suite
+     * went from 205 s to 42 s.
+     *
+     * If these start timing out again, the database has moved away from its
+     * users; raising the number is treating the symptom.
      */
-    testTimeout: 60_000,
-    hookTimeout: 60_000,
+    testTimeout: 15_000,
+    hookTimeout: 15_000,
   },
 });
