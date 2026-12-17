@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+coverage/
+drizzle/migrations/
+docs/openapi.json
+pnpm-lock.yaml
+PLAN.md

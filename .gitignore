@@ -1,0 +1,39 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build
+dist/
+*.tsbuildinfo
+
+# secrets / local env
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env
+.env.*
+!.env.example
+
+# cloudflare
+.wrangler/
+wrangler.toml.local
+
+# generated docs
+docs/openapi.json
+docs/*.docx
+
+# test / coverage
+coverage/
+.vitest/
+
+# editors & os
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*

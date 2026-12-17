@@ -1,0 +1,21 @@
+# Copy to `.dev.vars` and fill in. NEVER commit `.dev.vars`.
+# In staging/production these are Worker secrets: `wrangler secret put <NAME>`.
+
+# --- Local Hyperdrive --------------------------------------------------------
+# Wrangler reads this to point the local HYPERDRIVE binding at a real Postgres.
+# Use the dev Supabase project's SESSION-MODE POOLER string (port 5432).
+WRANGLER_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgresql://salary_app:PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres"
+
+# Same string, used by drizzle-kit for migrations and seeding (Node, not Workers).
+DATABASE_URL="postgresql://salary_app:PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres"
+
+# --- Secrets -----------------------------------------------------------------
+# 32+ random bytes, base64. Generate: openssl rand -base64 32
+SESSION_COOKIE_SECRET="change-me-to-32-random-bytes-base64"
+
+# --- Mail (password reset) ---------------------------------------------------
+SMTP_HOST="mail.example.com"
+SMTP_PORT="465"
+SMTP_USER="no-reply@example.com"
+SMTP_PASSWORD="change-me"
+SMTP_FROM="Salary Tracking <no-reply@example.com>"
