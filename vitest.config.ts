@@ -57,5 +57,17 @@ export default defineConfig({
   ],
   test: {
     include: ['tests/**/*.test.ts'],
+    /**
+     * Database-backed tests talk to a real Postgres, and the default 5 s is not
+     * enough when that database is on another continent: a connect plus one
+     * query to eu-west-1 from south-east Asia measured ~1.8 s, almost all of it
+     * the TLS handshake, and the row-level security setup runs several
+     * statements in sequence.
+     *
+     * Production does not pay this: Hyperdrive keeps warm connections at the
+     * edge, so a request pays query round trips but not the handshake.
+     */
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });
