@@ -7,10 +7,9 @@ import { jsonBody } from './middleware/body';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { rateLimit } from './middleware/rate-limit';
 import type { AppEnv } from './config/env';
+import { API_PREFIX } from './config/constants';
 import { healthRouter } from './modules/health/health.routes';
-
-/** Everything in PLAN section 7 lives under this prefix. */
-export const API_PREFIX = '/api/v1';
+import { diagnosticsRouter } from './modules/diagnostics/diagnostics.routes';
 
 /** JSON bodies are small -- a spending item, a settings object. */
 const BODY_LIMIT = 64 * 1024;
@@ -81,6 +80,8 @@ export function createApp(): Express {
 
   const api = express.Router();
   api.use(rateLimit('RATE_LIMITER'));
+  // Refuses to answer outside `wrangler dev` (PLAN 0.3 measurements).
+  api.use(diagnosticsRouter);
   // Feature routers are mounted here as each module lands (PLAN section 9).
   app.use(API_PREFIX, api);
 

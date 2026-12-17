@@ -32,7 +32,18 @@ declare global {
   }
 }
 
+/**
+ * `Bindings` in config/env.ts is the contract, not `Cloudflare.Env`.
+ *
+ * `wrangler types` builds `Cloudflare.Env` from wrangler.toml *and* from
+ * whatever happens to be in the local `.dev.vars`, and it narrows every var to
+ * a literal union of the values configured today. So its shape differs between
+ * machines and changes whenever a var does, which is no basis for typing the
+ * application. The cast is deliberate; `loadEnv` is what actually checks these
+ * values, at runtime, where they come from.
+ */
 export function getBindings(): Bindings {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
   return workerEnv as unknown as Bindings;
 }
 

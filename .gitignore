@@ -19,7 +19,6 @@ dist/
 wrangler.toml.local
 
 # generated docs
-docs/openapi.json
 docs/*.docx
 
 # test / coverage
@@ -38,3 +37,4 @@ Thumbs.db
 npm-debug.log*
 pnpm-debug.log*
 worker-configuration.d.ts
+docs/site/
