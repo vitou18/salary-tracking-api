@@ -10,6 +10,7 @@ export default tseslint.config(
       '.wrangler/**',
       'coverage/**',
       'drizzle/migrations/**',
+      'worker-configuration.d.ts',
       'docs/**',
     ],
   },

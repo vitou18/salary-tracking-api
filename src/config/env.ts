@@ -3,26 +3,27 @@ import { z } from 'zod';
 /**
  * Shape of the bindings Cloudflare hands the Worker.
  *
- * Bindings (HYPERDRIVE, rate limiters) are objects, not strings, so they are
- * declared structurally and only checked for presence. Everything else is a
- * plain string from `[vars]` or `wrangler secret put`.
+ * `Hyperdrive` and `RateLimit` are runtime types from `worker-configuration.d.ts`,
+ * which `wrangler types` regenerates from `wrangler.toml` (run `pnpm types`).
+ * Everything else arrives as a plain string from `[vars]` or
+ * `wrangler secret put`, so every one of them is validated below.
  */
 export interface Bindings {
-  // Hyperdrive binding -> Supabase Postgres
+  /** Hyperdrive binding in front of Supabase Postgres. */
   HYPERDRIVE: Hyperdrive;
 
-  // Workers Rate Limiting bindings
-  RATE_LIMITER?: RateLimiterBinding;
-  AUTH_RATE_LIMITER?: RateLimiterBinding;
+  /** Workers Rate Limiting bindings. Optional so tests can leave them out. */
+  RATE_LIMITER?: RateLimit;
+  AUTH_RATE_LIMITER?: RateLimit;
 
-  // vars
+  // [vars]
   ENVIRONMENT: string;
   APP_ORIGIN: string;
   APP_BASE_URL: string;
   LOG_LEVEL?: string;
   PBKDF2_ITERATIONS?: string;
 
-  // secrets
+  // secrets (`wrangler secret put` / `.dev.vars`)
   SESSION_COOKIE_SECRET: string;
   SMTP_HOST?: string;
   SMTP_PORT?: string;
@@ -31,11 +32,8 @@ export interface Bindings {
   SMTP_FROM?: string;
 }
 
-export interface RateLimiterBinding {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-
-const csvOrigins = z
+/** Comma-separated list of absolute origins, e.g. for CORS. */
+const originList = z
   .string()
   .min(1, 'at least one origin is required')
   .transform((value) =>
@@ -44,18 +42,29 @@ const csvOrigins = z
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0),
   )
-  .pipe(z.array(z.string().url('each origin must be an absolute URL')).min(1));
+  .pipe(
+    z
+      .array(
+        z
+          .string()
+          .url('each origin must be an absolute URL')
+          // An Origin header is scheme + host + port, never a path.
+          .refine((value) => !value.endsWith('/'), 'must not end with a slash'),
+      )
+      .min(1),
+  );
 
 const envSchema = z.object({
   environment: z.enum(['development', 'staging', 'production']),
-  /** Origins allowed by CORS and accepted by the CSRF check. */
-  appOrigins: csvOrigins,
-  /** Public base URL of the app, used to build password-reset links. */
+  /** Origins allowed by CORS and accepted by the CSRF origin check. */
+  appOrigins: originList,
+  /** Public base URL of the UI, used to build password-reset links. */
   appBaseUrl: z.string().url(),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
-  /** Raised over time; stored with each hash so old hashes keep working. */
+  /** Raised over time; stored with each hash so old hashes keep verifying. */
   pbkdf2Iterations: z.coerce.number().int().min(10_000).max(1_000_000).default(100_000),
   sessionCookieSecret: z.string().min(32, 'must be at least 32 characters'),
+  /** `null` when no SMTP values are configured: mail is then disabled. */
   smtp: z
     .object({
       host: z.string().min(1),
@@ -70,12 +79,11 @@ const envSchema = z.object({
 export type AppEnv = z.infer<typeof envSchema>;
 
 /**
- * Validates the bindings once per isolate. Throws on the first request if a
- * value is missing or malformed, so a bad deploy fails loudly instead of
- * half-working.
+ * Validates the bindings. Throws on the first request after a bad deploy
+ * instead of letting the API half-work.
  */
 export function loadEnv(bindings: Bindings): AppEnv {
-  const smtpGiven = Boolean(
+  const smtpConfigured = Boolean(
     bindings.SMTP_HOST ?? bindings.SMTP_USER ?? bindings.SMTP_PASSWORD ?? bindings.SMTP_FROM,
   );
 
@@ -86,7 +94,7 @@ export function loadEnv(bindings: Bindings): AppEnv {
     logLevel: bindings.LOG_LEVEL ?? 'info',
     pbkdf2Iterations: bindings.PBKDF2_ITERATIONS ?? 100_000,
     sessionCookieSecret: bindings.SESSION_COOKIE_SECRET,
-    smtp: smtpGiven
+    smtp: smtpConfigured
       ? {
           host: bindings.SMTP_HOST,
           port: bindings.SMTP_PORT,
@@ -105,7 +113,7 @@ export function loadEnv(bindings: Bindings): AppEnv {
   }
 
   if (!bindings.HYPERDRIVE?.connectionString) {
-    throw new Error('Invalid Worker environment: HYPERDRIVE binding is missing');
+    throw new Error('Invalid Worker environment: the HYPERDRIVE binding is missing');
   }
 
   return result.data;
@@ -113,7 +121,7 @@ export function loadEnv(bindings: Bindings): AppEnv {
 
 let cached: AppEnv | undefined;
 
-/** Cached per isolate; the bindings never change within one. */
+/** Cached per isolate -- bindings never change within one. */
 export function getEnv(bindings: Bindings): AppEnv {
   cached ??= loadEnv(bindings);
   return cached;

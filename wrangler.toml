@@ -1,0 +1,137 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "salary-tracking-api"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+# `nodejs_compat` gives us node:http, node:crypto and TCP sockets, which
+# Express, PBKDF2 (WebCrypto) and Nodemailer all need. `httpServerHandler`
+# from `cloudflare:node` needs a compatibility date of 2025-09-01 or later.
+
+workers_dev = true
+send_metrics = false
+
+[observability]
+enabled = true
+head_sampling_rate = 1
+
+[observability.logs]
+invocation_logs = true
+
+# -----------------------------------------------------------------------------
+# Default environment: local development (`wrangler dev`).
+# The local HYPERDRIVE target comes from
+# WRANGLER_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE in `.dev.vars`.
+# -----------------------------------------------------------------------------
+
+[vars]
+ENVIRONMENT = "development"
+APP_ORIGIN = "http://localhost:5173"
+APP_BASE_URL = "http://localhost:5173"
+LOG_LEVEL = "debug"
+PBKDF2_ITERATIONS = "100000"
+
+[[hyperdrive]]
+binding = "HYPERDRIVE"
+# `wrangler hyperdrive create salary-tracking-dev --connection-string="..."`
+id = "REPLACE_WITH_DEV_HYPERDRIVE_ID"
+
+# Workers Rate Limiting. `namespace_id` is any number unique within this Worker;
+# it is not an account-level resource and needs no dashboard setup.
+[[unsafe.bindings]]
+name = "RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 300, period = 60 }
+
+[[unsafe.bindings]]
+name = "AUTH_RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1002"
+# PLAN 2.1: ~10 tries per 15 minutes. `period` only accepts 10 or 60 seconds,
+# so this is 10 per minute per key; the auth service also counts failures in
+# the database for the longer window.
+simple = { limit = 10, period = 60 }
+
+# Daily at 00:15 UTC (07:15 Asia/Phnom_Penh): create due recurring expenses,
+# delete expired sessions and reset tokens, and keep the free Supabase project
+# from pausing (PLAN section 12).
+[triggers]
+crons = ["15 0 * * *"]
+
+# -----------------------------------------------------------------------------
+# Staging: deployed from `develop`, uses the dev Supabase project.
+# -----------------------------------------------------------------------------
+
+[env.staging]
+name = "salary-tracking-api-staging"
+workers_dev = true
+
+[env.staging.vars]
+ENVIRONMENT = "staging"
+APP_ORIGIN = "https://staging.salary-tracking.example"
+APP_BASE_URL = "https://staging.salary-tracking.example"
+LOG_LEVEL = "debug"
+PBKDF2_ITERATIONS = "100000"
+
+[[env.staging.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "REPLACE_WITH_DEV_HYPERDRIVE_ID"
+
+[[env.staging.unsafe.bindings]]
+name = "RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 300, period = 60 }
+
+[[env.staging.unsafe.bindings]]
+name = "AUTH_RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+[env.staging.observability]
+enabled = true
+head_sampling_rate = 1
+
+[env.staging.triggers]
+crons = ["15 0 * * *"]
+
+# -----------------------------------------------------------------------------
+# Production: deployed from `main`, uses the prod Supabase project.
+# -----------------------------------------------------------------------------
+
+[env.production]
+name = "salary-tracking-api"
+workers_dev = false
+# routes = [{ pattern = "salary-tracking.example/api/*", zone_name = "salary-tracking.example" }]
+
+[env.production.vars]
+ENVIRONMENT = "production"
+APP_ORIGIN = "https://salary-tracking.example"
+APP_BASE_URL = "https://salary-tracking.example"
+LOG_LEVEL = "info"
+PBKDF2_ITERATIONS = "100000"
+
+[[env.production.hyperdrive]]
+binding = "HYPERDRIVE"
+id = "REPLACE_WITH_PROD_HYPERDRIVE_ID"
+
+[[env.production.unsafe.bindings]]
+name = "RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1001"
+simple = { limit = 300, period = 60 }
+
+[[env.production.unsafe.bindings]]
+name = "AUTH_RATE_LIMITER"
+type = "ratelimit"
+namespace_id = "1002"
+simple = { limit = 10, period = 60 }
+
+[env.production.observability]
+enabled = true
+head_sampling_rate = 1
+
+[env.production.triggers]
+crons = ["15 0 * * *"]
