@@ -1,8 +1,9 @@
 # Infrastructure setup (PLAN phase 0.2)
 
-Everything here is done once per environment, by hand, in the Supabase and
-Cloudflare dashboards. The repo holds the configuration that points at it
-(`wrangler.toml`), never the credentials.
+Done once per environment. The Supabase project and the Cloudflare pieces are
+dashboard work; everything inside the database is one command
+(`pnpm db:provision`, section 2-3). The repo holds the configuration that points
+at it (`wrangler.toml`), never the credentials.
 
 Work through it twice: once for **dev** (also used by staging) and once for
 **prod**.
@@ -13,6 +14,29 @@ Work through it twice: once for **dev** (also used by staging) and once for
 
 1. Create a Supabase Cloud project on the **free plan**. Name them
    `salary-tracking-dev` and `salary-tracking-prod`.
+
+   **Pick the region before anything else: Southeast Asia (Singapore),
+   `ap-southeast-1`.** The region cannot be changed afterwards — moving means a
+   new project — and it sets the latency of every single request for the life of
+   the app.
+
+   This is not a small effect. The first dev project was created in
+   `eu-west-1`, and from Phnom Penh:
+
+   |                                  | `eu-west-1`    |
+   | -------------------------------- | -------------- |
+   | Connect + one query, cold        | 1,790–2,035 ms |
+   | `/health` through `wrangler dev` | 1,539 ms       |
+   | The auth test suite              | ~200 s         |
+
+   Most of the cold figure is the TLS handshake, which Hyperdrive absorbs in
+   production by keeping warm connections at the edge. What it cannot absorb is
+   the distance: every query still crosses to Europe and back, and the dashboard
+   runs several per request. Singapore is roughly a tenth of that round trip
+   from Cambodia.
+
+   Choose the region nearest the people using the app, not the one nearest you.
+
 2. Save the database password shown at creation — that is the `postgres` owner
    password, used for migrations.
 3. Project Settings → Database → **Connection pooling** → _Session mode_. Copy
@@ -28,29 +52,67 @@ Work through it twice: once for **dev** (also used by staging) and once for
    _Session_ mode, not _transaction_ mode: the API relies on `SET LOCAL` inside
    a transaction, and Hyperdrive does its own pooling in front.
 
-## 2. The `salary_app` role
+## 2–3. The `salary_app` role and the schema
 
-In the Supabase SQL editor, run
-[`drizzle/bootstrap/01-salary-app-role.sql`](../../drizzle/bootstrap/01-salary-app-role.sql)
-after replacing the placeholder password with a long random one.
+One command, against a project that has nothing in it yet:
 
-That gives you a second connection string — the one the API actually uses:
-
-```
-postgresql://salary_app.<PROJECT_REF>:<APP_PASSWORD>@aws-0-<REGION>.pooler.supabase.com:5432/postgres
+```bash
+pnpm db:provision -- \
+  --owner "postgresql://postgres.<REF>:<OWNER_PW>@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres" \
+  --seed --write-dev-vars
 ```
 
-> Supabase's pooler expects the project ref after the username, separated by a
-> dot: `salary_app.abcdefghijklmnop`.
+It does, in order, and stops at the first thing that does not hold:
 
-Two strings, two jobs:
+1. checks the owner can create roles, and reports whether it bypasses RLS
+   (on Supabase it does — see below);
+2. applies
+   [`drizzle/bootstrap/01-salary-app-role.sql`](../../drizzle/bootstrap/01-salary-app-role.sql):
+   `citext`, `pgcrypto`, `pg_trgm`, the `salary_app` role with a freshly
+   generated 192-bit password, grants and default privileges;
+3. checks the role came out with **no** superuser, **no** BYPASSRLS and **no**
+   createrole;
+4. runs every migration as the owner;
+5. counts what the migrations should have produced — 9 tables, row-level
+   security on all 9, one policy each, 7 functions — and fails if any is missing;
+6. connects **as `salary_app`** and runs `select count(*) from users` with no
+   `app.user_id` set. That must come back `0`, even on a seeded database. A
+   non-zero answer is the single clearest sign that RLS is not actually
+   protecting anything, and it is the mistake this whole design exists to
+   prevent;
+7. with `--seed`, loads the demo month;
+8. with `--write-dev-vars`, points `.dev.vars` at the new database so
+   `pnpm dev` and `TEST_DATABASE_URL` work immediately.
+
+It then prints the `wrangler hyperdrive create` command with the `salary_app`
+string filled in. That string is a credential: the Hyperdrive config is the only
+place it belongs.
+
+Useful flags: `--app-password <pw>` to supply the password rather than generate
+one (needed when the role already exists), `--reset-password` to change an
+existing role's password (which breaks any Hyperdrive config still holding the
+old one), and `--quiet-secret` to keep the connection string off the terminal.
+
+So there are two strings, with two jobs:
 
 | String | Role         | Used by                          | Stored in                                |
 | ------ | ------------ | -------------------------------- | ---------------------------------------- |
 | Owner  | `postgres`   | `drizzle-kit migrate`, `pg_dump` | `.env` locally, CI secret `DATABASE_URL` |
 | App    | `salary_app` | the Worker, at every request     | the Hyperdrive config only               |
 
-## 3. Apply the schema
+> Supabase's pooler expects the project ref after the username, separated by a
+> dot: `salary_app.abcdefghijklmnop`. The script builds that for you.
+
+**Why two roles at all:** Supabase's `postgres` role has `rolbypassrls = true`.
+Point the Worker at it and every policy in migration 0001 is silently skipped —
+and the two-user isolation test would pass against a database with no protection
+whatsoever. Step 6 above is there to catch exactly that.
+
+### Doing it by hand instead
+
+Paste
+[`drizzle/bootstrap/01-salary-app-role.sql`](../../drizzle/bootstrap/01-salary-app-role.sql)
+into the Supabase SQL editor with the placeholder password replaced, then:
 
 ```bash
 pnpm db:migrate          # runs as the owner, against .env DATABASE_URL
@@ -152,9 +214,9 @@ log in.
 
 ## Checklist
 
-- [ ] dev + prod Supabase projects created, owner passwords saved
-- [ ] `salary_app` role created in both, password saved
-- [ ] `pnpm db:migrate` applied to both
+- [ ] dev + prod Supabase projects created **in the region nearest the users**, owner passwords saved
+- [ ] `pnpm db:provision` run against both, and its salary_app check passed
+- [ ] `salary_app` password saved wherever the Hyperdrive config is recorded
 - [ ] Hyperdrive config created per environment, ids in `wrangler.toml`
 - [ ] `SESSION_COOKIE_SECRET`, `PASSWORD_PEPPER` and `SMTP_PASSWORD` set for staging and production
 - [ ] `PASSWORD_PEPPER` backed up somewhere other than Cloudflare

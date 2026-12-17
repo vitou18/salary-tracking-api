@@ -44,6 +44,17 @@ Setting up the `salary_app` role, Hyperdrive and the mail domain is a one-time j
 
 ### 4. Create the schema
 
+On a brand-new Supabase project, one command does all of it — extensions, the
+`salary_app` role, every migration, and a check that row-level security really
+is protecting the data:
+
+```bash
+pnpm db:provision -- --owner "postgresql://postgres.<REF>:<PW>@<HOST>:5432/postgres" \
+                     --seed --write-dev-vars
+```
+
+On a database that is already provisioned:
+
 ```bash
 pnpm db:migrate     # applies drizzle/migrations as the owner from .env
 pnpm db:seed        # optional: demo user with a month of spending (dev only)
@@ -80,6 +91,7 @@ That response means Express, Hyperdrive and postgres.js are all working together
 | `pnpm lint` / `pnpm lint:fix`              | ESLint                                                      |
 | `pnpm format` / `pnpm format:check`        | Prettier                                                    |
 | `pnpm test`                                | Vitest, inside the Workers runtime                          |
+| `pnpm db:provision`                        | Bootstrap, migrate and verify a fresh Supabase project      |
 | `pnpm db:generate`                         | Generate a SQL migration from the Drizzle schema            |
 | `pnpm db:migrate`                          | Apply pending migrations                                    |
 | `pnpm db:seed`                             | Seed dev data                                               |

@@ -25,7 +25,8 @@
     "docs:openapi": "tsx src/docs/build-openapi.ts",
     "types": "wrangler types",
     "prepare": "husky",
-    "postinstall": "wrangler types"
+    "postinstall": "wrangler types",
+    "db:provision": "node scripts/provision-database.mjs"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^7.3.0",
