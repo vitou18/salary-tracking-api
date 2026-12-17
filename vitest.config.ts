@@ -48,6 +48,9 @@ export default defineConfig({
           // is measured in docs/setup/runtime-measurements.md.
           PBKDF2_ITERATIONS: '10000',
           SESSION_COOKIE_SECRET: 'test-only-session-cookie-secret-0123456789',
+          // Tests cannot read process.env from inside the Worker, so whether a
+          // real database was supplied is passed in as a binding.
+          HAS_TEST_DATABASE: process.env.TEST_DATABASE_URL ? 'true' : 'false',
         },
       },
     }),

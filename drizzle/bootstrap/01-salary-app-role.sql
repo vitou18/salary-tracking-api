@@ -39,10 +39,13 @@ alter default privileges in schema public
 alter default privileges in schema public
   grant usage, select on sequences to salary_app;
 
--- 4. Extensions the schema needs (citext for case-insensitive email,
---    pgcrypto for gen_random_uuid on older servers).
+-- 4. Extensions the schema needs.
+--    citext   case-insensitive email, so one address is one account
+--    pgcrypto gen_random_uuid() on servers older than PostgreSQL 13
+--    pg_trgm  the GIN index behind expense name search (`/expenses?q=coffee`)
 create extension if not exists citext;
 create extension if not exists pgcrypto;
+create extension if not exists pg_trgm;
 
 -- 5. Let the API read and write the per-request user id used by RLS.
 --    `app.user_id` is a custom GUC; Postgres allows any role to SET LOCAL a
