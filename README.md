@@ -155,6 +155,7 @@ Client, and [CHANGELOG.md](CHANGELOG.md) records what changed.
 | Spending          | [docs/api/expenses.md](docs/api/expenses.md)     | [docs/api/expenses.http](docs/api/expenses.http)     |
 | Dashboard         | [docs/api/dashboard.md](docs/api/dashboard.md)   | [docs/api/dashboard.http](docs/api/dashboard.http)   |
 | Reports           | [docs/api/reports.md](docs/api/reports.md)       | [docs/api/reports.http](docs/api/reports.http)       |
+| Alerts            | [docs/api/alerts.md](docs/api/alerts.md)         | [docs/api/alerts.http](docs/api/alerts.http)         |
 
 - **routes** — URL and middleware only
 - **controller** — reads the request, calls the service, sends the response

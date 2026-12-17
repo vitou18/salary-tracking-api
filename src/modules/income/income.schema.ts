@@ -1,5 +1,5 @@
-import { z } from '../../lib/zod';
-import { CURRENCIES, type Currency } from '../../config/constants';
+import { oneEntryPerCurrency, z } from '../../lib/zod';
+import { CURRENCIES } from '../../config/constants';
 import { describeMoneyProblem, parseAmount } from '../../lib/money';
 import { YEAR_RANGE, parseMonth } from '../../lib/dates';
 
@@ -42,25 +42,6 @@ const moneySchema = z
 
     return { currency: value.currency, amount: parsed.amount };
   });
-
-/** At most one entry per currency: two figures for USD would be ambiguous. */
-function oneEntryPerCurrency<T extends { currency: Currency }>(
-  entries: T[],
-  ctx: z.RefinementCtx,
-): void {
-  const seen = new Set<Currency>();
-
-  for (const [index, entry] of entries.entries()) {
-    if (seen.has(entry.currency)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [index, 'currency'],
-        message: `appears twice; give at most one ${entry.currency} amount`,
-      });
-    }
-    seen.add(entry.currency);
-  }
-}
 
 // ---------------------------------------------------------------------------
 // /income-settings

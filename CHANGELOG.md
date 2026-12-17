@@ -8,6 +8,77 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Added — Alerts (`/api/v1/alert-settings`, `/api/v1/alerts/current`)
+
+PLAN M9. Guide: [docs/api/alerts.md](docs/api/alerts.md). Test calls:
+[docs/api/alerts.http](docs/api/alerts.http).
+
+- `GET /alert-settings` — the daily-limit mode, the custom figures, which
+  notifications are on and the monthly threshold. The row is created with the
+  account, so this never 404s for a signed-in user.
+- `PUT /alert-settings` — replaces the whole row.
+- `GET /alerts/current?month=` — what has tripped, right now.
+
+**An alert still carries no sentence.** Code, currency, figures, category —
+and the UI writes the words, because a profile has a `language` and the API has
+no business choosing Khmer phrasing. This was already true of the dashboard’s
+`alerts`; M9 only gives it its own endpoint.
+
+`GET /alerts/current` returns **the same list as the dashboard’s `alerts`**,
+from the same evaluator over the same figures — the same functions, not a
+second implementation that agrees today. Call the dashboard if you are building
+the home screen; call this if you want a banner or a badge without the rest.
+It is two queries rather than four, because it skips the expense lists.
+
+### Three rules, two of them strict
+
+| `code`              | Fires when                                                  | Switched by           |
+| ------------------- | ----------------------------------------------------------- | --------------------- |
+| `DAILY_OVER`        | `spentToday > dailyLimit`                                   | `notifyDailyOver`     |
+| `CATEGORY_OVER`     | a category’s `amount > budget`, budget in the same currency | `notifyCategoryOver`  |
+| `MONTHLY_THRESHOLD` | `spent >= monthlyThresholdPct %` of the month’s income      | the percentage itself |
+
+The first two need the figure **passed**: spending exactly $120 of a $120
+budget has not passed it. An alert that fires when you are level is one people
+learn to ignore, and then they miss the one that mattered.
+`MONTHLY_THRESHOLD` is the deliberate exception — `>=`, because its whole job is
+to warn _before_ the money is gone.
+
+Four things to build around:
+
+- **A custom daily limit replaces the automatic one.** It does not cap it and
+  does not add to it: a custom $40 on a month whose automatic figure is $38.70
+  means $40. In `custom` mode a currency with no figure has `dailyLimit: null`
+  and can never raise `DAILY_OVER`.
+- **`monthlyThresholdPct` is one of 50, 80, 90, 100.** A free integer would let
+  someone ask to be warned at 3 %, which fires on the first coffee of the month.
+  100 is how to be told only once the income is spent; the rule cannot be
+  switched off.
+- **Switching a rule off hides the alert, not the figures.** `overBudget` stays
+  true and the bar can still be red; only the alert goes away.
+- **`DAILY_OVER` can only fire for the current month**, because `spentToday` is
+  `"0.00"` in any other. `isCurrentMonth` is in the response so you can tell
+  "not over today" from "that question does not apply".
+
+**Nothing is stored.** No alerts table, no read state, no dismissal. Fix the
+overspend and the alert disappears by itself; until then the same alert comes
+back on every call. Email, SMS, Telegram and push delivery are out of scope for
+v1 (PLAN section 2).
+
+### Changed — one source for the month’s figures
+
+Internal, no API change. The per-currency arithmetic of PLAN section 6 —
+`income`, `spent`, `remaining`, `spentToday`, `dailyLimit`, `safePerDay`, and
+resolving each category’s budget to the block’s own currency — moved out of the
+dashboard into `src/modules/summary/month-figures.ts`, which the dashboard and
+`/alerts/current` now both read.
+
+It had to move: otherwise `/alerts/current` either assembles an entire home
+screen to find out whether a budget is over, or keeps a second copy of "what is
+this category’s budget in this currency" — and a second copy is how a banner and
+the screen behind it end up disagreeing in front of a user. The dashboard’s
+responses are byte-for-byte what they were; its 45 tests pass unchanged.
+
 ### Added — Reports (`/api/v1/reports/*`)
 
 PLAN M8. Guide: [docs/api/reports.md](docs/api/reports.md). Test calls:

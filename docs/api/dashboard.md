@@ -283,7 +283,11 @@ Those figures are a real response, not an invented one: `1066.05 = 1200 − 133.
 
 ## 10. Not in this module
 
-The daily series and the month-on-month comparison are M8
-(`/reports/monthly`), along with the CSV export. Reading and changing the alert
-settings themselves is M9 (`/alert-settings`); this endpoint applies them but
-does not expose them.
+The daily series and the month-on-month comparison are in
+[reports.md](./reports.md) (`/reports/monthly`), along with the CSV export.
+
+This endpoint **applies** the alert rules but does not expose the settings
+behind them. Reading and changing those is [alerts.md](./alerts.md)
+(`/alert-settings`), which also documents each rule in full and offers the same
+list on its own at `/alerts/current` for a screen that wants the banner without
+the rest of the dashboard.

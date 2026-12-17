@@ -1,14 +1,23 @@
-import type { Tx } from '../../lib/db';
+import { withUser, withUserSnapshot, type Sql, type Tx } from '../../lib/db';
 import type { Currency } from '../../config/constants';
 import { CURRENCIES } from '../../config/constants';
-import { compareAmounts, formatAmount, percentOfAmount } from '../../lib/money';
-import type { Alert, AlertSettingsResponse } from './alerts.schema';
+import { compareAmounts, formatAmount, percentOfAmount, toNumeric } from '../../lib/money';
+import { currentMonthIn, parseMonth } from '../../lib/dates';
+import { NotFoundError } from '../../lib/errors';
+import { buildMonthFigures, selectMonthSummary, type MonthFigures } from '../summary/month-figures';
+import type {
+  Alert,
+  AlertSettingsResponse,
+  CurrentAlertsResponse,
+  PutAlertSettingsBody,
+} from './alerts.schema';
 
 /**
  * The alert rules (PLAN section 6 and 9.1), in one place.
  *
- * The dashboard (M7) shows these; `GET /alerts/current` (M9) will return the
- * same list. Neither recomputes them -- "am I over budget" having two
+ * The dashboard (M7) shows these; `GET /alerts/current` (M9) returns the same
+ * list, from this same evaluator over figures built by the same
+ * `buildMonthFigures`. Neither recomputes them -- "am I over budget" having two
  * implementations is how a banner and a screen end up disagreeing in front of a
  * user.
  *
@@ -50,6 +59,11 @@ export async function getAlertSettings(tx: Tx): Promise<AlertSettings> {
   // line income_settings takes.
   if (!row) throw new Error('account has no alert_settings row');
 
+  return toSettings(row);
+}
+
+/** One row of `alert_settings`, with the amounts formatted for their currency. */
+function toSettings(row: AlertSettingsRow): AlertSettings {
   return {
     dailyLimitMode: row.daily_limit_mode,
     dailyLimitCustom: {
@@ -175,4 +189,112 @@ export function evaluateAlerts(settings: AlertSettings, inputs: AlertInput[]): A
   }
 
   return alerts;
+}
+
+/**
+ * The whole settings row, replaced.
+ *
+ * A currency absent from `dailyLimitCustom` is cleared rather than left alone:
+ * this is a PUT, and the body is the setting. See `putAlertSettingsBodySchema`
+ * for why that is the right verb for five fields with no way to say "clear".
+ */
+export async function putAlertSettings(
+  sql: Sql,
+  userId: string,
+  input: PutAlertSettingsBody,
+): Promise<AlertSettings> {
+  const byCurrency = new Map(input.dailyLimitCustom.map((entry) => [entry.currency, entry]));
+
+  const amountFor = (currency: Currency): string | null => {
+    const entry = byCurrency.get(currency);
+    return entry ? toNumeric(entry) : null;
+  };
+
+  const [row] = await withUser(
+    sql,
+    userId,
+    (tx) => tx<AlertSettingsRow[]>`
+      update alert_settings
+         set daily_limit_mode = ${input.dailyLimitMode},
+             daily_limit_custom_usd = ${amountFor('USD')},
+             daily_limit_custom_khr = ${amountFor('KHR')},
+             notify_daily_over = ${input.notifyDailyOver},
+             notify_category_over = ${input.notifyCategoryOver},
+             monthly_threshold_pct = ${input.monthlyThresholdPct},
+             updated_at = now()
+       returning daily_limit_mode, daily_limit_custom_usd, daily_limit_custom_khr,
+                 notify_daily_over, notify_category_over, monthly_threshold_pct, updated_at
+    `,
+  );
+
+  if (!row) throw new NotFoundError('alert settings');
+
+  return toSettings(row);
+}
+
+/**
+ * What the rules need, taken from the figures the dashboard shows.
+ *
+ * Only categories whose budget is in the block’s own currency are passed on:
+ * `budget` is already `null` for the others, and a category with no budget in
+ * this currency cannot be over one.
+ */
+export function toAlertInputs(figures: MonthFigures): AlertInput[] {
+  return figures.currencies.map((block) => ({
+    currency: block.currency,
+    income: block.income,
+    spent: block.spent,
+    spentToday: block.spentToday,
+    dailyLimit: block.dailyLimit,
+    categories: block.byCategory
+      .filter((entry) => entry.budget !== null)
+      .map((entry) => ({
+        categoryId: entry.categoryId,
+        name: entry.name,
+        amount: entry.amount,
+        budget: entry.budget,
+      })),
+  }));
+}
+
+/**
+ * `GET /alerts/current` (PLAN 9.1).
+ *
+ * The same rules, over the same figures, as the dashboard -- literally the same
+ * functions, not a second implementation that agrees today. The difference is
+ * only what is fetched: this needs the month’s totals and the settings, and
+ * not the expense lists, so it is two queries rather than four.
+ *
+ * Read inside a REPEATABLE READ snapshot like the dashboard, so an expense
+ * logged mid-request cannot put the totals and the budgets on either side of it
+ * and produce an alert that matches neither.
+ */
+export async function getCurrentAlerts(
+  sql: Sql,
+  userId: string,
+  timezone: string,
+  requestedMonth: string | undefined,
+): Promise<CurrentAlertsResponse> {
+  const month = parseMonth(requestedMonth ?? currentMonthIn(timezone));
+
+  // Unreachable: the query schema refuses anything unparseable and
+  // `currentMonthIn` cannot produce a bad month. Thrown so a future caller that
+  // skips the schema finds out loudly.
+  if (!month) throw new NotFoundError('month');
+
+  return withUserSnapshot(sql, userId, async (tx) => {
+    const [summaries, settings] = await Promise.all([
+      selectMonthSummary(tx, userId, month),
+      getAlertSettings(tx),
+    ]);
+
+    const figures = buildMonthFigures(summaries, settings, timezone, month);
+
+    return {
+      month: figures.month,
+      today: figures.today,
+      isCurrentMonth: figures.isCurrentMonth,
+      alerts: evaluateAlerts(settings, toAlertInputs(figures)),
+    };
+  });
 }

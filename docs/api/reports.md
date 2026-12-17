@@ -421,7 +421,7 @@ files the total.
 
 ## 8. Not in this module
 
-Reading and changing the alert settings is M9 (`/alert-settings`,
-`/alerts/current`). The dashboard applies the alert rules already; see
-[dashboard.md](./dashboard.md) section 5. PDF export is explicitly out of scope
-(PLAN section 12).
+The alert rules, their settings and the alert list live in
+[alerts.md](./alerts.md) (`/alert-settings`, `/alerts/current`); the dashboard
+carries the same list in its own response. PDF export is explicitly out of
+scope (PLAN section 2).

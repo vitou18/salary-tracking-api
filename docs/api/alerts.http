@@ -1,0 +1,457 @@
+### Salary Tracking -- Alerts (PLAN M9)
+#
+# For the VS Code REST Client extension (humao.rest-client). Click
+# "Send Request" above each block, top to bottom; cookies carry between them.
+#
+# This file builds a month that trips all three rules, then switches each rule
+# on and off and watches the list change. Read /alerts/current after every
+# settings change -- that is the point of the file.
+
+@host = http://127.0.0.1:8787
+@api = {{host}}/api/v1
+
+@email = alerts+{{$timestamp}}@example.com
+@password = correct horse battery staple
+
+@month = 2026-12
+
+###
+# @name register
+# 1. A fresh account in Phnom Penh, with the six starter categories.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Sok Dara",
+  "timezone": "Asia/Phnom_Penh"
+}
+
+###
+# @name defaultSettings
+# 2. The settings row is created with the account, so this never 404s. The
+#    defaults: auto limit, both notifications on, threshold 80 %.
+GET {{api}}/alert-settings
+
+###
+# @name noAlertsYet
+# 3. Nothing has been spent, so nothing has tripped. An empty `alerts` is the
+#    normal state, not a failure.
+GET {{api}}/alerts/current
+
+###
+# @name categories
+GET {{api}}/categories
+
+@food = {{categories.response.body.data.0.id}}
+@transport = {{categories.response.body.data.1.id}}
+
+###
+# @name setIncome
+# 4. $1,200 and 2,000,000 riel a month.
+PUT {{api}}/income-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "mode": "fixed",
+  "payday": 1,
+  "defaults": [
+    { "currency": "USD", "amount": "1200.00" },
+    { "currency": "KHR", "amount": "2000000" }
+  ]
+}
+
+###
+# @name foodBudget
+# 5. A $120 food budget -- the figure CATEGORY_OVER is tested either side of.
+PATCH {{api}}/categories/{{food}}
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "budget": { "currency": "USD", "amount": "120.00" }
+}
+
+###
+# @name spendExactlyTheBudget
+# 6. Exactly $120 of food. 05:00Z is noon in Phnom Penh.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Groceries",
+  "currency": "USD",
+  "amount": "120.00",
+  "paymentMethod": "cash",
+  "spentAt": "{{month}}-03T05:00:00.000Z"
+}
+
+###
+# @name stillNoCategoryAlert
+# 7. $120.00 of a $120.00 budget has NOT passed it. No CATEGORY_OVER.
+#    An alert that fires when you are level is one people learn to ignore.
+GET {{api}}/alerts/current?month={{month}}
+
+###
+# @name spendOverTheBudget
+# 8. $13.95 more takes food to $133.95.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Dinner out",
+  "currency": "USD",
+  "amount": "13.95",
+  "paymentMethod": "cash",
+  "spentAt": "{{month}}-11T05:00:00.000Z"
+}
+
+###
+# @name categoryOver
+# 9. Now CATEGORY_OVER fires: limit "120.00", actual "133.95", with the
+#    category's id and name -- and no message. You write the sentence.
+GET {{api}}/alerts/current?month={{month}}
+
+###
+# @name categoryOverOff
+# 10. Switch the rule off.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "auto",
+  "dailyLimitCustom": [],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": false,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name noCategoryAlert
+# 11. The alert is gone.
+GET {{api}}/alerts/current?month={{month}}
+
+###
+# @name figuresUnchanged
+# 12. ...but the FACT is not. Food still reads amount "133.95", budget
+#     "120.00", overBudget true. Switching a rule off hides the alert, not the
+#     figures -- the bar can still be red.
+GET {{api}}/dashboard?month={{month}}
+
+###
+# @name categoryOverBackOn
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "auto",
+  "dailyLimitCustom": [],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name spendToday
+# 13. $50 today -- no spentAt, so it is logged now. The automatic daily limit
+#     on a $1,200 December is 1200 / 31 = $38.70, so this passes it.
+#
+#     DAILY_OVER can only fire for the CURRENT month: spentToday is "0.00" in
+#     any other, because there is no "today" inside a month that is over.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{transport}}",
+  "name": "Airport taxi",
+  "currency": "USD",
+  "amount": "50.00",
+  "paymentMethod": "cash"
+}
+
+###
+# @name dailyOver
+# 14. DAILY_OVER, limit "38.70", actual "50.00".
+GET {{api}}/alerts/current
+
+###
+# @name customAboveAuto
+# 15. A custom limit of $60 -- HIGHER than the automatic $38.70. This is the
+#     case that proves custom REPLACES auto rather than capping it.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "custom",
+  "dailyLimitCustom": [{ "currency": "USD", "amount": "60.00" }],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name noDailyAlert
+# 16. $50 against a $60 limit is not over it. DAILY_OVER is gone, and the
+#     dashboard's dailyLimit now reads "60.00", not "38.70".
+GET {{api}}/alerts/current
+
+###
+# @name customDashboard
+# 17. USD dailyLimit "60.00". KHR dailyLimit null -- in custom mode a currency
+#     you set nothing for has no limit at all, and can never be over one.
+GET {{api}}/dashboard
+
+###
+# @name customAtExactlyToday
+# 18. Exactly $50.00. Strictly over means this must NOT fire.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "custom",
+  "dailyLimitCustom": [{ "currency": "USD", "amount": "50.00" }],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name stillNoDailyAlert
+# 19. No DAILY_OVER: $50.00 of a $50.00 limit has not passed it.
+GET {{api}}/alerts/current
+
+###
+# @name customJustUnder
+# 20. One cent lower, and it fires: limit "49.99", actual "50.00".
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "custom",
+  "dailyLimitCustom": [{ "currency": "USD", "amount": "49.99" }],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name dailyOverByACent
+GET {{api}}/alerts/current
+
+###
+# @name lowerTheIncome
+# 21. Override this month's income to $200, so the monthly threshold is a
+#     figure this spending can reach. Total spent is $183.95.
+PUT {{api}}/monthly-incomes/{{month}}
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "amounts": [{ "currency": "USD", "amount": "200.00" }]
+}
+
+###
+# @name allThreeRules
+# 22. All three at once, per currency:
+#       DAILY_OVER        limit "49.99"  actual "50.00"
+#       CATEGORY_OVER     limit "120.00" actual "133.95"  Food
+#       MONTHLY_THRESHOLD limit "160.00" actual "183.95"  thresholdPct 80
+#     80 % of $200 is $160.00.
+GET {{api}}/alerts/current?month={{month}}
+
+###
+# @name thresholdNinety
+# 23. 90 % of $200 is $180.00, and $183.95 is past it -- still fires.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "auto",
+  "dailyLimitCustom": [],
+  "notifyDailyOver": false,
+  "notifyCategoryOver": false,
+  "monthlyThresholdPct": 90
+}
+
+###
+# @name thresholdNinetyResult
+GET {{api}}/alerts/current?month={{month}}
+
+###
+# @name thresholdHundred
+# 24. 100 % of $200 is $200.00, and $183.95 has not reached it. Silent.
+#     100 is how to be told only once the month's income is spent; there is no
+#     way to switch this rule off.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "auto",
+  "dailyLimitCustom": [],
+  "notifyDailyOver": false,
+  "notifyCategoryOver": false,
+  "monthlyThresholdPct": 100
+}
+
+###
+# @name thresholdHundredResult
+GET {{api}}/alerts/current?month={{month}}
+
+###
+# @name sameAsTheDashboard
+# 25. The dashboard's `alerts` field is this same list, from the same
+#     evaluator over the same figures -- not a second implementation that
+#     agrees today. Compare it with step 22's output.
+GET {{api}}/dashboard?month={{month}}
+
+###
+# @name pastMonth
+# 26. A month with no spending: no alerts, and isCurrentMonth false. Check
+#     that flag before showing a cleared daily banner -- DAILY_OVER cannot fire
+#     for a month that is not now, so its absence says nothing.
+GET {{api}}/alerts/current?month=2026-07
+
+###
+# @name customWithNoAmounts
+# 27. 422. `custom` with an empty list would silently mean "no limit at all",
+#     which is not what was asked for and not what the screen would show.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "custom",
+  "dailyLimitCustom": [],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name badPercentage
+# 28. 422: must be one of 50, 80, 90, 100. A free integer would let someone ask
+#     to be warned at 3 %, which fires on the first coffee of the month.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "auto",
+  "dailyLimitCustom": [],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 75
+}
+
+###
+# @name zeroLimit
+# 29. 422: a limit of nothing would put every purchase over it. "No limit in
+#     this currency" is said by leaving the currency out.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "custom",
+  "dailyLimitCustom": [{ "currency": "USD", "amount": "0.00" }],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name fractionOfARiel
+# 30. 422: must be a whole number of riel. Field path
+#     "dailyLimitCustom.0.amount", so the UI can mark the entry.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "custom",
+  "dailyLimitCustom": [{ "currency": "KHR", "amount": "60000.50" }],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name currencyTwice
+# 31. 422: "appears twice; give at most one USD amount", against entry 1.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "custom",
+  "dailyLimitCustom": [
+    { "currency": "USD", "amount": "40.00" },
+    { "currency": "USD", "amount": "50.00" }
+  ],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name unknownField
+# 32. 422: the schema is strict, so a typo is an error rather than a setting
+#     that silently does nothing.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "dailyLimitMode": "auto",
+  "dailyLimitCustom": [],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80,
+  "notifyEverything": true
+}
+
+###
+# @name noCsrfHeader
+# 33. 403. A state-changing request needs the header.
+PUT {{api}}/alert-settings
+Content-Type: application/json
+
+{
+  "dailyLimitMode": "auto",
+  "dailyLimitCustom": [],
+  "notifyDailyOver": true,
+  "notifyCategoryOver": true,
+  "monthlyThresholdPct": 80
+}
+
+###
+# @name badMonth
+# 34. 422: month 13 does not exist.
+GET {{api}}/alerts/current?month=2026-13
+
+###
+# @name unknownParam
+# 35. 422, field "(query)": a typo in a parameter name is an error, not a
+#     silently ignored filter.
+GET {{api}}/alerts/current?moth={{month}}
+
+###
+# @name noSession
+# 36. 401 without a cookie. Alerts are somebody's money.
+GET {{api}}/alerts/current
+Cookie:
