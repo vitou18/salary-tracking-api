@@ -8,6 +8,42 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Fixed — the Swagger site could not make a single write
+
+No API behaviour changed. The **spec** was wrong, and in a way that made the
+docs site useless for exactly the requests it is meant to help with.
+
+Every request that changes data must carry `X-Requested-With: salary-tracking`
+or it gets a 403 `CSRF_FAILED`. That was stated in the API description, and in
+the auth module’s per-operation prose — but **the spec declared no header
+parameters at all**, so Swagger UI rendered no field for it and could not send
+it. Every `POST`, `PUT`, `PATCH` and `DELETE` tried from "Try it out", in any
+module, came back 403. Prose is not something a client can send.
+
+All 19 state-changing operations now declare the header as a **required**
+parameter whose schema is a single-value enum, which is what makes Swagger UI
+preselect the value. The requirement now appears on each operation where
+somebody meets it, rather than only in the preamble. `GET`, `HEAD` and
+`OPTIONS` deliberately do **not** declare it — `csrfGuard` lets them through,
+and a parameter the server ignores is a lie the docs would be telling.
+
+This went unnoticed from M2 to M9 because the `.http` files all carry the
+header correctly and nothing checked the spec. `tests/openapi.test.ts` now does,
+with no database: every mutating operation declares it, no safe one does, and
+each declaration is required with the right value. Removing the header from one
+operation fails the suite and names it.
+
+**A write from the published docs site needs one more thing**, which is
+infrastructure rather than code. `docs/site` is published to Cloudflare Pages,
+so the browser sends that site as the `Origin`; the API only answers a CORS
+preflight for the origins in `APP_ORIGIN`, and the CSRF check refuses any
+other. Until the docs site’s own origin is added to `APP_ORIGIN` for the
+environment being pointed at, a write from "Try it out" fails on the origin
+check instead of the header. `APP_ORIGIN` already accepts a comma-separated
+list. Reads need no preflight and work either way, and the `.http` files send
+no `Origin` at all, which is why they work from anywhere. The Swagger page now
+says so, where somebody hits it.
+
 ### Added — Alerts (`/api/v1/alert-settings`, `/api/v1/alerts/current`)
 
 PLAN M9. Guide: [docs/api/alerts.md](docs/api/alerts.md). Test calls:

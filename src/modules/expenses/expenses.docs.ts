@@ -6,6 +6,7 @@ import {
   errorSchema,
   json,
   listEnvelope,
+  csrfRequestHeaders,
 } from '../../docs/openapi';
 import {
   createExpenseBodySchema,
@@ -123,7 +124,10 @@ export function expensePaths(registry: OpenAPIRegistry): void {
       'category still names old spending but takes no new spending: 409, with',
       '`details[0].field = "categoryId"`.',
     ].join('\n'),
-    request: { body: { content: json(createExpenseBodySchema.openapi('CreateExpenseRequest')) } },
+    request: {
+      headers: csrfRequestHeaders,
+      body: { content: json(createExpenseBodySchema.openapi('CreateExpenseRequest')) },
+    },
     responses: {
       201: { description: 'The expense as stored.', content: json(envelope(expense)) },
       404: { description: 'No such category.', content: json(errorSchema) },
@@ -167,6 +171,7 @@ export function expensePaths(registry: OpenAPIRegistry): void {
       'without the other is a 422.',
     ].join('\n'),
     request: {
+      headers: csrfRequestHeaders,
       params: expenseIdParamsSchema,
       body: { content: json(updateExpenseBodySchema.openapi('UpdateExpenseRequest')) },
     },
@@ -189,7 +194,10 @@ export function expensePaths(registry: OpenAPIRegistry): void {
       'Deleted outright, not archived. A category is archived because old reports ' +
       'still have to name it; an expense **is** the history, so removing one says it ' +
       'never happened — a duplicate, or a mistake. Nothing points at it afterwards.',
-    request: { params: expenseIdParamsSchema },
+    request: {
+      headers: csrfRequestHeaders,
+      params: expenseIdParamsSchema,
+    },
     responses: {
       204: { description: 'It is gone.' },
       404: { description: 'No such expense.', content: json(errorSchema) },

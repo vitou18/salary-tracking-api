@@ -6,6 +6,8 @@ import {
   errorSchema,
   json,
   listEnvelope,
+  csrfRequestHeaders,
+  csrfOnlyRequest,
 } from '../../docs/openapi';
 import { CSRF_HEADER_NAME, CSRF_HEADER_VALUE, SESSION_TTL_DAYS } from '../../config/constants';
 import {
@@ -58,7 +60,10 @@ export function authPaths(registry: OpenAPIRegistry): void {
       CSRF_NOTE,
     ].join('\n'),
     security: [],
-    request: { body: { content: json(registerBodySchema.openapi('RegisterRequest')) } },
+    request: {
+      headers: csrfRequestHeaders,
+      body: { content: json(registerBodySchema.openapi('RegisterRequest')) },
+    },
     responses: {
       201: {
         description: 'The account was created and is signed in.',
@@ -92,7 +97,10 @@ export function authPaths(registry: OpenAPIRegistry): void {
       CSRF_NOTE,
     ].join('\n'),
     security: [],
-    request: { body: { content: json(loginBodySchema.openapi('LoginRequest')) } },
+    request: {
+      headers: csrfRequestHeaders,
+      body: { content: json(loginBodySchema.openapi('LoginRequest')) },
+    },
     responses: {
       200: { description: 'Signed in.', content: json(envelope(user)) },
       401: { description: 'That email or password is not right.', content: json(errorSchema) },
@@ -113,6 +121,7 @@ export function authPaths(registry: OpenAPIRegistry): void {
       '',
       CSRF_NOTE,
     ].join('\n'),
+    request: csrfOnlyRequest,
     responses: {
       204: { description: 'Signed out.' },
       ...authErrorResponses,
@@ -150,7 +159,10 @@ export function authPaths(registry: OpenAPIRegistry): void {
       '',
       CSRF_NOTE,
     ].join('\n'),
-    request: { params: sessionIdParamsSchema },
+    request: {
+      headers: csrfRequestHeaders,
+      params: sessionIdParamsSchema,
+    },
     responses: {
       204: { description: 'That device is signed out.' },
       404: { description: 'No such session.', content: json(errorSchema) },
@@ -175,7 +187,10 @@ export function authPaths(registry: OpenAPIRegistry): void {
       CSRF_NOTE,
     ].join('\n'),
     security: [],
-    request: { body: { content: json(forgotPasswordBodySchema.openapi('ForgotPasswordRequest')) } },
+    request: {
+      headers: csrfRequestHeaders,
+      body: { content: json(forgotPasswordBodySchema.openapi('ForgotPasswordRequest')) },
+    },
     responses: {
       200: {
         description: 'The request was accepted.',
@@ -204,7 +219,10 @@ export function authPaths(registry: OpenAPIRegistry): void {
       CSRF_NOTE,
     ].join('\n'),
     security: [],
-    request: { body: { content: json(resetPasswordBodySchema.openapi('ResetPasswordRequest')) } },
+    request: {
+      headers: csrfRequestHeaders,
+      body: { content: json(resetPasswordBodySchema.openapi('ResetPasswordRequest')) },
+    },
     responses: {
       204: { description: 'The password was changed and every session was deleted.' },
       401: { description: 'That reset link is no longer valid.', content: json(errorSchema) },

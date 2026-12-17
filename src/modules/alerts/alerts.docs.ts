@@ -5,6 +5,7 @@ import {
   envelope,
   errorSchema,
   json,
+  csrfRequestHeaders,
 } from '../../docs/openapi';
 import {
   alertSettingsResponseSchema,
@@ -107,6 +108,7 @@ export function alertPaths(registry: OpenAPIRegistry): void {
       RULES,
     ].join('\n'),
     request: {
+      headers: csrfRequestHeaders,
       body: { content: json(putAlertSettingsBodySchema.openapi('PutAlertSettingsRequest')) },
     },
     responses: {

@@ -4,7 +4,7 @@ import {
   type RouteConfig,
 } from '@asteasolutions/zod-to-openapi';
 import { z } from '../lib/zod';
-import { API_PREFIX } from '../config/constants';
+import { API_PREFIX, CSRF_HEADER_NAME, CSRF_HEADER_VALUE } from '../config/constants';
 import { healthPaths } from '../modules/health/health.docs';
 import { authPaths } from '../modules/auth/auth.docs';
 import { incomePaths } from '../modules/income/income.docs';
@@ -73,6 +73,40 @@ export const authErrorResponses: RouteConfig['responses'] = {
   403: { description: 'The CSRF check failed.', content: json(errorSchema) },
 };
 
+/**
+ * The CSRF header, as a declared parameter on every operation that changes data.
+ *
+ * It is here rather than in prose because prose is not something a client can
+ * send. Without a declared parameter, Swagger UI renders no field for the header,
+ * so every write tried from the docs site comes back 403 CSRF_FAILED -- the
+ * requirement is stated in the API description and then impossible to meet from
+ * the one page built for trying the API. Declaring it gives the docs site an input
+ * with the value already filled in, and puts the requirement on each operation
+ * where somebody meets it instead of only in the preamble.
+ *
+ * A single-value enum rather than a free string: the header has exactly one
+ * acceptable value, which is also what makes Swagger UI preselect it.
+ *
+ * Spread into `request` on every post, put, patch and delete. `csrfGuard` lets
+ * GET, HEAD and OPTIONS through, so those must NOT declare it -- a parameter the
+ * server ignores is a lie the docs would be telling.
+ */
+export const csrfRequestHeaders = z.object({
+  [CSRF_HEADER_NAME]: z.enum([CSRF_HEADER_VALUE]).openapi({
+    param: {
+      name: CSRF_HEADER_NAME,
+      in: 'header',
+      required: true,
+      description:
+        'Proves the request did not come from a form on another site. A custom header cannot be set cross-origin without a CORS preflight, and this API only preflights for its own origins.',
+    },
+    example: CSRF_HEADER_VALUE,
+  }),
+});
+
+/** Shorthand for the `request` of an operation that only needs the CSRF header. */
+export const csrfOnlyRequest = { headers: csrfRequestHeaders };
+
 export function json(schema: z.ZodTypeAny): { 'application/json': { schema: z.ZodTypeAny } } {
   return { 'application/json': { schema } };
 }
@@ -124,7 +158,16 @@ export function buildOpenApiDocument(serverUrl: string) {
         '',
         'Every request that changes data must also carry',
         '`X-Requested-With: salary-tracking` and an `Origin` the API accepts.',
-        'Anything else gets 403.',
+        'Anything else gets 403. Every such operation below declares the header, so',
+        '"Try it out" fills it in for you.',
+        '',
+        '> **Trying a write from this page.** This site is published separately from the',
+        '> API, so the browser sends this site as the `Origin`. The API only answers a CORS',
+        '> preflight for the origins in `APP_ORIGIN`, and the CSRF check refuses any other',
+        "> one, so a write from here needs this site's origin added to `APP_ORIGIN` for",
+        '> the environment you are pointing at. Reads need no preflight and work either',
+        '> way. The `.http` files in the docs pack carry the header and send no `Origin`',
+        '> at all, which is why they work from anywhere.',
         '',
         '## Money',
         '',

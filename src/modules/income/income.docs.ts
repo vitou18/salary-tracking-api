@@ -6,6 +6,7 @@ import {
   errorSchema,
   json,
   listEnvelope,
+  csrfRequestHeaders,
 } from '../../docs/openapi';
 import {
   incomeSettingsResponseSchema,
@@ -87,6 +88,7 @@ export function incomePaths(registry: OpenAPIRegistry): void {
       '`payday` is 1–28, so every month has one.',
     ].join('\n'),
     request: {
+      headers: csrfRequestHeaders,
       body: { content: json(putIncomeSettingsBodySchema.openapi('PutIncomeSettingsRequest')) },
     },
     responses: {
@@ -158,6 +160,7 @@ export function incomePaths(registry: OpenAPIRegistry): void {
       'Answers 200, not 201: the month is the resource and it always existed.',
     ].join('\n'),
     request: {
+      headers: csrfRequestHeaders,
       params: monthParamsSchema,
       body: { content: json(putMonthlyIncomeBodySchema.openapi('PutMonthlyIncomeRequest')) },
     },
@@ -178,7 +181,10 @@ export function incomePaths(registry: OpenAPIRegistry): void {
       'Removes every override for that month, so it falls back to the defaults. ' +
       '404 when there was nothing to remove — the UI is deleting something it has ' +
       'just listed, so nothing there means the two disagree and a refresh is due.',
-    request: { params: monthParamsSchema },
+    request: {
+      headers: csrfRequestHeaders,
+      params: monthParamsSchema,
+    },
     responses: {
       204: { description: 'The month now uses the default.' },
       404: { description: 'That month had no override.', content: json(errorSchema) },

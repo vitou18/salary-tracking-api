@@ -6,6 +6,7 @@ import {
   errorSchema,
   json,
   listEnvelope,
+  csrfRequestHeaders,
 } from '../../docs/openapi';
 import {
   createRecurringBodySchema,
@@ -81,6 +82,7 @@ export function recurringPaths(registry: OpenAPIRegistry): void {
       '`categoryId` must be one of the user’s own and not archived.',
     ].join('\n'),
     request: {
+      headers: csrfRequestHeaders,
       body: { content: json(createRecurringBodySchema.openapi('CreateRecurringRequest')) },
     },
     responses: {
@@ -129,6 +131,7 @@ export function recurringPaths(registry: OpenAPIRegistry): void {
       'them through `/expenses` if a past month needs correcting.',
     ].join('\n'),
     request: {
+      headers: csrfRequestHeaders,
       params: recurringIdParamsSchema,
       body: { content: json(updateRecurringBodySchema.openapi('UpdateRecurringRequest')) },
     },
@@ -151,7 +154,10 @@ export function recurringPaths(registry: OpenAPIRegistry): void {
       'The expenses it already created stay, with their `recurringId` set to `null` — ' +
       'the rule is gone, the spending happened. To stop a repeat while keeping the ' +
       'rule, PATCH `active: false` instead.',
-    request: { params: recurringIdParamsSchema },
+    request: {
+      headers: csrfRequestHeaders,
+      params: recurringIdParamsSchema,
+    },
     responses: {
       204: { description: 'It is gone.' },
       404: { description: 'No such repeat.', content: json(errorSchema) },

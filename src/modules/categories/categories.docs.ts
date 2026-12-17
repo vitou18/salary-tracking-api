@@ -6,6 +6,7 @@ import {
   errorSchema,
   json,
   listEnvelope,
+  csrfRequestHeaders,
 } from '../../docs/openapi';
 import { CATEGORY_COLORS } from '../../config/constants';
 import {
@@ -80,7 +81,10 @@ export function categoryPaths(registry: OpenAPIRegistry): void {
       '',
       ARCHIVE_NAME_RULE,
     ].join('\n'),
-    request: { body: { content: json(createCategoryBodySchema.openapi('CreateCategoryRequest')) } },
+    request: {
+      headers: csrfRequestHeaders,
+      body: { content: json(createCategoryBodySchema.openapi('CreateCategoryRequest')) },
+    },
     responses: {
       201: { description: 'The new category.', content: json(envelope(category)) },
       409: {
@@ -128,6 +132,7 @@ export function categoryPaths(registry: OpenAPIRegistry): void {
       'An empty body is a 422; give at least one field.',
     ].join('\n'),
     request: {
+      headers: csrfRequestHeaders,
       params: categoryIdParamsSchema,
       body: { content: json(updateCategoryBodySchema.openapi('UpdateCategoryRequest')) },
     },
@@ -165,7 +170,10 @@ export function categoryPaths(registry: OpenAPIRegistry): void {
       'so every past report still shows the right name, colour and totals. To make a',
       'category usable again, restore it with `PATCH { "archived": false }`.',
     ].join('\n'),
-    request: { params: categoryIdParamsSchema },
+    request: {
+      headers: csrfRequestHeaders,
+      params: categoryIdParamsSchema,
+    },
     responses: {
       200: { description: 'What happened to it.', content: json(envelope(deleteResult)) },
       404: { description: 'No such category.', content: json(errorSchema) },
