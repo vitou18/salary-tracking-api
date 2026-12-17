@@ -1,0 +1,220 @@
+### Salary Tracking -- Categories (PLAN M5)
+#
+# For the VS Code REST Client extension (humao.rest-client). Click
+# "Send Request" above each block, top to bottom; cookies carry between them.
+#
+# The thing to understand here is that DELETE does not always delete. A
+# category with spending behind it is archived instead, because it is the label
+# on every past report. Requests 9-14 walk through that.
+
+@host = http://127.0.0.1:8787
+@api = {{host}}/api/v1
+
+@email = categories+{{$timestamp}}@example.com
+@password = correct horse battery staple
+
+###
+# @name register
+# 1. An account to work with. It comes with six categories already.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Sok Dara",
+  "timezone": "Asia/Phnom_Penh"
+}
+
+###
+# @name theSixDefaults
+# 2. Food, Transport, Housing, Utilities, Health, Other -- in sortOrder, with
+#    no budgets and expenseCount 0.
+GET {{api}}/categories
+
+###
+# @name create
+# 3. A seventh, with a budget in riel. Note it comes back as "400000" with no
+#    decimals, and sortOrder 7 -- the end of the list.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "name": "Groceries",
+  "color": "#14b8a6",
+  "budget": { "currency": "KHR", "amount": "400000" }
+}
+
+###
+# @name duplicateName
+# 4. 409. Names are unique per account, case-insensitively, and spaces are
+#    trimmed before the check -- so this is the same name as request 3.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "  groceries  ", "color": "#ef4444" }
+
+###
+# @name colourOffThePalette
+# 5. 422. The issue lists the whole palette, so the UI never hard-codes it.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Puce", "color": "#123456" }
+
+###
+# @name budgetOfZero
+# 6. 422. A budget of nothing is null, not zero.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Nothing", "color": "#ef4444", "budget": { "currency": "USD", "amount": "0" } }
+
+###
+# @name fractionOfARiel
+# 7. 422: "must be a whole number of riel".
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Riel budget", "color": "#ef4444", "budget": { "currency": "KHR", "amount": "1000.50" } }
+
+###
+# @name createUnused
+# 8. One that will never be used, for request 9.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Hobbies", "color": "#6366f1" }
+
+###
+# @name deleteUnused
+# 9. DELETE on a category with no spending: outcome "deleted", category null.
+#    Paste the id from request 8.
+DELETE {{api}}/categories/PASTE_THE_HOBBIES_ID
+X-Requested-With: salary-tracking
+
+###
+# @name spendSomething
+# 10. Give Groceries some spending, so the next delete has to archive.
+#     Paste the Groceries id from request 3.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "PASTE_THE_GROCERIES_ID",
+  "name": "Market run",
+  "amount": "35000",
+  "currency": "KHR",
+  "spentAt": "2026-12-14T19:30:00+07:00"
+}
+
+###
+# @name deleteUsed
+# 11. THE RULE: outcome "archived", not "deleted". The category comes back with
+#     archived: true, its archivedAt set, and expenseCount 1.
+DELETE {{api}}/categories/PASTE_THE_GROCERIES_ID
+X-Requested-With: salary-tracking
+
+###
+# @name pickerHidesIt
+# 12. Groceries is gone from the default list -- this is what the Add spending
+#     picker should call.
+GET {{api}}/categories
+
+###
+# @name reportFiltersStillSeeIt
+# 13. ...but a report filter asks for it and gets it back.
+GET {{api}}/categories?includeArchived=true
+
+###
+# @name nameStillTaken
+# 14. 409 while it is archived. The message points at the way out: restore it.
+#     This is the one genuinely surprising rule in this module.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Groceries", "color": "#14b8a6" }
+
+###
+# @name restore
+# 15. PATCH { "archived": false } brings it back, with its budget and colour
+#     untouched, and it takes new spending again.
+PATCH {{api}}/categories/PASTE_THE_GROCERIES_ID
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "archived": false }
+
+###
+# @name setBudget
+# 16. A field left out is unchanged, so this only touches the budget.
+PATCH {{api}}/categories/PASTE_THE_GROCERIES_ID
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "budget": { "currency": "USD", "amount": "150" } }
+
+###
+# @name clearBudget
+# 17. null clears it. The category then raises no over-budget alert.
+PATCH {{api}}/categories/PASTE_THE_GROCERIES_ID
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "budget": null }
+
+###
+# @name archiveThroughPatch
+# 18. 422. There is one way to archive and it is DELETE, so the "is it in use"
+#     rule lives in one place.
+PATCH {{api}}/categories/PASTE_THE_GROCERIES_ID
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "archived": true }
+
+###
+# @name emptyPatch
+# 19. 422: "give at least one field to change".
+PATCH {{api}}/categories/PASTE_THE_GROCERIES_ID
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{}
+
+###
+# @name renameOntoAnother
+# 20. 409. Food already exists.
+PATCH {{api}}/categories/PASTE_THE_GROCERIES_ID
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Food" }
+
+###
+# @name notAUuid
+# 21. 422.
+GET {{api}}/categories/not-a-uuid
+
+###
+# @name someoneElsesId
+# 22. 404 -- the same answer as an id that does not exist. The API does not
+#     admit that another account's category is there.
+GET {{api}}/categories/26e5309e-4cb0-4439-9d43-51ff2215b530
+
+###
+# @name withoutTheCsrfHeader
+# 23. 403 CSRF_FAILED.
+POST {{api}}/categories
+Content-Type: application/json
+
+{ "name": "No header", "color": "#ef4444" }

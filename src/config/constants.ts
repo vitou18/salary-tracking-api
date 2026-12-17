@@ -35,3 +35,34 @@ export const LANGUAGES = ['en', 'km'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 export const DEFAULT_TIMEZONE = 'Asia/Phnom_Penh';
+
+/**
+ * The colours a category may be (PLAN 5.1: "colour from allowed list").
+ *
+ * A fixed palette rather than any `#rrggbb`, for two reasons. Charts and
+ * budget bars have to stay legible side by side, and a user who picks their own
+ * can produce two categories nobody can tell apart, or one invisible on the
+ * dark theme. And the UI picks from a palette anyway (PLAN section 6), so
+ * accepting more than it offers would only let a hand-written request create a
+ * category the colour picker cannot then edit.
+ *
+ * Lower case, because `categories_color_format` checks `^#[0-9a-f]{6}$`.
+ * The first six are what every new account starts with; see
+ * `DEFAULT_CATEGORIES` in drizzle/schema/categories.ts.
+ */
+export const CATEGORY_COLORS = [
+  '#ef4444', // red -- Food
+  '#f59e0b', // amber -- Transport
+  '#3b82f6', // blue -- Housing
+  '#10b981', // emerald -- Utilities
+  '#8b5cf6', // violet -- Health
+  '#64748b', // slate -- Other
+  '#ec4899', // pink
+  '#f97316', // orange
+  '#84cc16', // lime
+  '#14b8a6', // teal
+  '#06b6d4', // cyan
+  '#6366f1', // indigo
+] as const;
+
+export type CategoryColor = (typeof CATEGORY_COLORS)[number];

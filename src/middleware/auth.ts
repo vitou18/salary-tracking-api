@@ -92,6 +92,23 @@ async function authenticate(req: Request, _res: Response): Promise<boolean> {
 }
 
 /**
+ * Prepends `requireAuth` to a route's handlers.
+ *
+ * **Not** `router.use(requireAuth)`. A feature router is mounted without a path
+ * prefix -- `/categories`, `/income-settings` and `/expenses` share none -- so a
+ * middleware added with `use()` runs for *every* request under `/api/v1`,
+ * including ones no route matches. An unknown path would then answer 401
+ * instead of 404, and pay a session lookup on the way there. (That regression
+ * happened once; tests/app.test.ts caught it.)
+ *
+ * This is the alternative to writing `requireAuth` by hand on each line, which
+ * is how one eventually gets left off.
+ */
+export function authed(...handlers: RequestHandler[]): RequestHandler[] {
+  return [requireAuth, ...handlers];
+}
+
+/**
  * For routes that behave differently when signed in but do not demand it.
  * Nothing in M2 needs it; `/health` and the docs are plainly public, and
  * everything else is plainly private. Kept because the alternative -- reaching

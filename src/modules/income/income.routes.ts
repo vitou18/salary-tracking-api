@@ -1,6 +1,6 @@
-import { Router, type RequestHandler } from 'express';
+import { Router } from 'express';
 import { asyncRoute, validate } from '../../middleware/validate';
-import { requireAuth } from '../../middleware/auth';
+import { authed } from '../../middleware/auth';
 import {
   deleteMonth,
   getMonth,
@@ -17,23 +17,7 @@ import {
   putMonthlyIncomeBodySchema,
 } from './income.schema';
 
-/**
- * PLAN M4. Every route here needs a session.
- *
- * **Not** `incomeRouter.use(requireAuth)`. This router is mounted without a
- * path prefix -- its three resources (`/income-settings`, `/monthly-incomes`,
- * `/income/{month}`) share none -- so a middleware added with `use()` would run
- * for *every* request under `/api/v1`, including ones no route matches. An
- * unknown path would then answer 401 instead of 404, and pay a session lookup
- * on the way there.
- *
- * `authed()` is the alternative to listing `requireAuth` by hand on each line,
- * which is how one eventually gets left off.
- */
-function authed(...handlers: RequestHandler[]): RequestHandler[] {
-  return [requireAuth, ...handlers];
-}
-
+/** PLAN M4. Every route needs a session; see `authed` for why not `use()`. */
 export const incomeRouter: Router = Router();
 
 incomeRouter.get('/income-settings', ...authed(asyncRoute(getSettings)));

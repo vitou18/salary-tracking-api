@@ -8,6 +8,33 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Added — Categories (`/api/v1/categories`)
+
+PLAN M5. Guide: [docs/api/categories.md](docs/api/categories.md). Test calls:
+[docs/api/categories.http](docs/api/categories.http).
+
+- `GET /categories` — ordered list; archived ones left out unless
+  `includeArchived=true`.
+- `POST /categories`, and `GET`/`PATCH`/`DELETE /categories/{id}`.
+
+**`DELETE` does not always delete.** A category with spending or a repeat behind
+it is **archived**, because it is the label on every past report; one that has
+never been used is removed outright. The response is 200 with
+`{ "outcome": "archived" | "deleted" }` rather than a 204, because the UI has to
+say which happened. Every category carries `expenseCount` and `recurringCount`,
+so the confirmation dialogue can be right before the button is pressed.
+
+Two rules worth building messages around:
+
+- **Archiving does not free the name.** A 409 on create may mean an _archived_
+  category holds it. The message says so, and the kind thing is to offer
+  "Restore Food" rather than an error. `PATCH { "archived": false }` restores.
+- **`color` must be one of twelve.** The 422 lists the whole palette in its
+  `issue`, so the UI need not hard-code it.
+
+Budgets are optional, monthly, and carry their own currency; they are never
+compared across currencies. An amount of `"0"` is a 422 — no budget is `null`.
+
 ### Added — Income (`/api/v1/income-settings`, `/monthly-incomes`, `/income/{month}`)
 
 PLAN M4. Guide: [docs/api/income.md](docs/api/income.md). Test calls:
