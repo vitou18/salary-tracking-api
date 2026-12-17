@@ -10,8 +10,25 @@
 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgresql://salary_app.PROJECT_REF:APP_PASSWORD@aws-0-REGION.pooler.supabase.com:5432/postgres"
 
 # --- Secrets -----------------------------------------------------------------
-# 32+ characters. Generate: openssl rand -base64 32
+# 32+ characters each. Generate: openssl rand -base64 32
 SESSION_COOKIE_SECRET="change-me-to-32-random-bytes-base64"
+
+# HMAC'd into every password before PBKDF2. This is what makes the low iteration
+# count the Workers free plan allows acceptable: without it, a stolen database
+# could be attacked offline (docs/setup/runtime-measurements.md).
+#
+# LOSING THIS MAKES EVERY PASSWORD UNVERIFIABLE. There is no recovery but a
+# reset for every user. Keep a copy wherever your other irreplaceable secrets
+# live, not only in Cloudflare.
+#
+# Required outside development; the Worker refuses to start without it. Leave it
+# out locally if you want to sign in as the seeded demo user, whose hash is made
+# without a pepper.
+PASSWORD_PEPPER="change-me-to-32-random-bytes-base64"
+
+# Only while rotating the pepper: the previous value, so existing hashes still
+# verify until each one is rebuilt on its owner's next sign-in.
+# PASSWORD_PEPPER_PREVIOUS=""
 
 # --- Mail (password reset) ---------------------------------------------------
 # Leave all five empty to disable mail locally; /auth/forgot-password then logs

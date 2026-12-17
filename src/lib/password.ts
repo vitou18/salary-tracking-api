@@ -1,15 +1,29 @@
 /**
- * Password hashing with PBKDF2-SHA256 over WebCrypto, which is built into
- * Workers -- no package, no native add-on (PLAN section 3).
+ * Password hashing: PBKDF2-SHA256 over WebCrypto, which is built into Workers
+ * -- no package, no native add-on (PLAN section 3) -- with a secret pepper
+ * applied first.
  *
  * Stored format, one self-describing string:
  *
- *   pbkdf2$sha256$<iterations>$<salt base64url>$<hash base64url>
+ *   pbkdf2$sha256$<iterations>$<pepper id>$<salt base64url>$<hash base64url>
  *
- * The iteration count travels with the hash, so it can be raised later without
- * locking anybody out: an old hash still verifies at its own count, and
- * `needsRehash` says when to replace it on the next successful sign-in
- * (PLAN section 6).
+ * **Why a pepper.** PBKDF2 costs about 3.3 ms of CPU per 10,000 iterations on
+ * this runtime, and the Workers free plan allows 10 ms per request, so no
+ * iteration count is both secure and affordable there
+ * (docs/setup/runtime-measurements.md). The pepper is what makes a low count
+ * tolerable: it is HMAC'd into the password from a secret held only in Worker
+ * secrets, never in Postgres, so a stolen database cannot be attacked offline
+ * at all -- not slowly, not quickly. It does not make few iterations good; it
+ * removes the worst consequence of them.
+ *
+ * **Rotation.** The pepper id is the first 8 hex characters of SHA-256 of the
+ * pepper itself, so a hash records which pepper made it without anyone having
+ * to keep an id in step by hand. Set `PASSWORD_PEPPER_PREVIOUS` to the old
+ * value when rotating: existing hashes keep verifying against it, and
+ * `needsRehash` asks for each to be rebuilt on its owner's next sign-in.
+ *
+ * The iteration count travels with the hash too, so it can be raised later
+ * without locking anybody out.
  */
 
 const ALGORITHM = 'PBKDF2';
@@ -18,41 +32,76 @@ const SALT_BYTES = 16;
 const KEY_BITS = 256;
 const PREFIX = 'pbkdf2';
 
+/** Recorded when no pepper is configured, which is only ever development. */
+const NO_PEPPER_ID = 'none';
+
+/** How a password is turned into a hash right now. */
+export interface PasswordPolicy {
+  iterations: number;
+  /** Current pepper. Required outside development; see config/env.ts. */
+  pepper?: string | undefined;
+  /** The pepper being rotated out, so old hashes still verify. */
+  previousPepper?: string | undefined;
+}
+
 export interface ParsedHash {
   iterations: number;
+  pepperId: string;
   salt: Uint8Array;
   hash: Uint8Array;
 }
 
-export async function hashPassword(password: string, iterations: number): Promise<string> {
+export async function hashPassword(password: string, policy: PasswordPolicy): Promise<string> {
   const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
-  const hash = await derive(password, salt, iterations);
-  return [PREFIX, 'sha256', iterations, toBase64Url(salt), toBase64Url(hash)].join('$');
+  const pepperId = await pepperIdOf(policy.pepper);
+  const hash = await derive(password, policy.pepper, salt, policy.iterations);
+
+  return [PREFIX, 'sha256', policy.iterations, pepperId, toBase64Url(salt), toBase64Url(hash)].join(
+    '$',
+  );
 }
 
 /**
  * Constant-time comparison, so a wrong password cannot be narrowed down by
- * timing. Returns false rather than throwing on a malformed stored value.
+ * timing. Returns false rather than throwing on a malformed stored value, or on
+ * one made with a pepper that is no longer configured.
  */
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+export async function verifyPassword(
+  password: string,
+  stored: string,
+  policy: PasswordPolicy,
+): Promise<boolean> {
   const parsed = parseHash(stored);
   if (!parsed) return false;
 
-  const candidate = await derive(password, parsed.salt, parsed.iterations);
+  const pepper = await pepperFor(parsed.pepperId, policy);
+  // `undefined` means "no pepper matched this id": the hash was made with a
+  // secret we no longer hold, so it cannot be verified at all.
+  if (pepper === undefined) return false;
+
+  const candidate = await derive(password, pepper.value, parsed.salt, parsed.iterations);
   return timingSafeEqual(candidate, parsed.hash);
 }
 
-/** True when the stored hash is weaker than the count now configured. */
-export function needsRehash(stored: string, iterations: number): boolean {
+/**
+ * True when the stored hash should be rebuilt on the next successful sign-in:
+ * the iteration count has been raised, or it was made with an older pepper (or
+ * none at all).
+ */
+export async function needsRehash(stored: string, policy: PasswordPolicy): Promise<boolean> {
   const parsed = parseHash(stored);
-  return parsed === null || parsed.iterations < iterations;
+  if (parsed === null) return true;
+  if (parsed.iterations < policy.iterations) return true;
+
+  return parsed.pepperId !== (await pepperIdOf(policy.pepper));
 }
 
 export function parseHash(stored: string): ParsedHash | null {
   const parts = stored.split('$');
-  if (parts.length !== 5) return null;
+  if (parts.length !== 6) return null;
 
-  const [prefix, digest, iterationsText, saltText, hashText] = parts as [
+  const [prefix, digest, iterationsText, pepperId, saltText, hashText] = parts as [
+    string,
     string,
     string,
     string,
@@ -60,25 +109,37 @@ export function parseHash(stored: string): ParsedHash | null {
     string,
   ];
   if (prefix !== PREFIX || digest !== 'sha256') return null;
+  if (!/^(none|[0-9a-f]{8})$/.test(pepperId)) return null;
 
   const iterations = Number(iterationsText);
   if (!Number.isInteger(iterations) || iterations < 1) return null;
 
   try {
-    return { iterations, salt: fromBase64Url(saltText), hash: fromBase64Url(hashText) };
+    return { iterations, pepperId, salt: fromBase64Url(saltText), hash: fromBase64Url(hashText) };
   } catch {
     return null;
   }
 }
 
-async function derive(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
-  const key = await crypto.subtle.importKey(
-    'raw',
-    new TextEncoder().encode(password.normalize('NFKC')),
-    ALGORITHM,
-    false,
-    ['deriveBits'],
-  );
+/**
+ * HMAC the password with the pepper, then stretch the result with PBKDF2.
+ *
+ * Peppering first means PBKDF2 always sees a fixed-length 32-byte input, and
+ * that an attacker holding only the database has nothing to attack: without the
+ * pepper every candidate password produces the wrong HMAC, so no amount of
+ * guessing helps. PBKDF2 has no input-length limit of its own, so pre-hashing
+ * costs nothing here.
+ */
+async function derive(
+  password: string,
+  pepper: string | undefined,
+  salt: Uint8Array,
+  iterations: number,
+): Promise<Uint8Array> {
+  const normalised = new TextEncoder().encode(password.normalize('NFKC'));
+  const material = pepper === undefined ? normalised : await hmac(pepper, normalised);
+
+  const key = await crypto.subtle.importKey('raw', material, ALGORITHM, false, ['deriveBits']);
 
   const bits = await crypto.subtle.deriveBits(
     { name: ALGORITHM, hash: DIGEST, salt: salt as BufferSource, iterations },
@@ -87,6 +148,54 @@ async function derive(password: string, salt: Uint8Array, iterations: number): P
   );
 
   return new Uint8Array(bits);
+}
+
+async function hmac(secret: string, message: Uint8Array): Promise<Uint8Array> {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: DIGEST },
+    false,
+    ['sign'],
+  );
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, message));
+}
+
+/**
+ * Which pepper made a hash with this id. `null` is "no pepper was used",
+ * `undefined` is "no configured pepper matches", which is unverifiable.
+ */
+async function pepperFor(
+  pepperId: string,
+  policy: PasswordPolicy,
+): Promise<{ value: string | undefined } | undefined> {
+  if (pepperId === NO_PEPPER_ID) {
+    return { value: undefined };
+  }
+
+  for (const candidate of [policy.pepper, policy.previousPepper]) {
+    if (candidate === undefined) continue;
+    if ((await pepperIdOf(candidate)) === pepperId) {
+      return { value: candidate };
+    }
+  }
+
+  return undefined;
+}
+
+// Peppers do not change within an isolate, and hashing one on every sign-in
+// would be pointless work.
+const pepperIds = new Map<string, string>();
+
+async function pepperIdOf(pepper: string | undefined): Promise<string> {
+  if (pepper === undefined) return NO_PEPPER_ID;
+
+  const cached = pepperIds.get(pepper);
+  if (cached) return cached;
+
+  const id = (await sha256Hex(`pepper-id:${pepper}`)).slice(0, 8);
+  pepperIds.set(pepper, id);
+  return id;
 }
 
 function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -100,7 +209,9 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
 
 /**
  * SHA-256, hex. Session and reset tokens are only ever stored as this, so a
- * leaked database row cannot be replayed as a cookie (PLAN section 6).
+ * leaked database row cannot be replayed as a cookie (PLAN section 6). These
+ * are 256-bit random values, not passwords, so there is nothing to stretch:
+ * they cannot be guessed and a slow hash would only cost CPU on every request.
  */
 export async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));

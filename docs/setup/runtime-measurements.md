@@ -15,49 +15,66 @@ matters, not the exact milliseconds.
 
 ## 1. PBKDF2-SHA256 cost
 
-`GET /api/v1/diagnostics/pbkdf2?iterations=<n>&samples=7`, median of 7 runs.
+`GET /api/v1/diagnostics/pbkdf2?iterations=<n>&samples=<n>`, median of 7 runs.
 
-| Iterations | Hash (ms) | Verify (ms) | Sign-in, hash + verify (ms) | Fits 10 ms?                  |
-| ---------- | --------- | ----------- | --------------------------- | ---------------------------- |
-| 25,000     | 8         | 9           | 17                          | only just — 14 ms worst case |
-| 50,000     | 16        | 17          | 33                          | no                           |
-| 100,000    | 34        | 33          | 67                          | no                           |
-| 200,000    | 66        | 65          | 131                         | no                           |
-| 600,000    | 196       | 201         | 397                         | no                           |
+| Iterations | Hash (ms) | Verify (ms) | Sign-in, hash + verify (ms) | Fits 10 ms?                 |
+| ---------- | --------- | ----------- | --------------------------- | --------------------------- |
+| 15,000     | 5         | 5           | 10                          | yes, 10 ms worst case       |
+| 20,000     | 7         | 7           | 14                          | yes, 7 ms worst case        |
+| 25,000     | 8         | 9           | 17                          | only just, 14 ms worst case |
+| 50,000     | 16        | 17          | 33                          | no                          |
+| 100,000    | 34        | 33          | 67                          | no                          |
+| 200,000    | 66        | 65          | 131                         | no                          |
+| 600,000    | 196       | 201         | 397                         | no                          |
 
-Cost is linear, about **3.3 ms of CPU per 10,000 iterations**.
+Cost is linear, about **3.3 ms of CPU per 10,000 iterations**. The pepper adds
+one HMAC, which does not register.
 
-### What this means
+A request does one of these, not both: registering hashes, signing in verifies.
+The "sign-in" column is the sum only as an upper bound.
+
+### The decision
 
 **There is no iteration count that is both secure and fits the Workers free
 plan.** The free plan allows 10 ms of CPU per invocation. OWASP's current
 guidance for PBKDF2-SHA256 is 600,000 iterations, which costs ~200 ms. Even
-25,000 — far below any current recommendation — leaves no headroom, and a single
-slow sample (14 ms) would already exceed the limit and fail the sign-in.
+25,000 — far below any current recommendation — had a 14 ms worst case, which
+would fail a sign-in outright.
 
-So this is a decision, not a tuning exercise:
+**Settled on 2026-12-17: stay on the free plan, 20,000 iterations, with a
+pepper.** `PBKDF2_ITERATIONS = "20000"` in every environment.
 
-| Option                                     | Iterations | Consequence                                                                                                                 |
-| ------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------------------------------------- |
-| **Workers paid plan** ($5/month, 30 s CPU) | 600,000    | Current best practice. Sign-in costs ~0.4 s of CPU, nowhere near the limit. **Recommended.**                                |
-| Workers free plan                          | ~20,000    | Works, but the hashes are weak by today's standards. Only sensible with a pepper (below), and even then the margin is thin. |
+20,000 iterations is weak on its own. What carries the security is
+`PASSWORD_PEPPER`: a secret, held only in Worker secrets and never written to
+Postgres, that is HMAC-SHA256'd into the password before PBKDF2 runs
+([`src/lib/password.ts`](../../src/lib/password.ts)). A stolen database cannot
+be attacked offline **at all** — not slowly, not quickly — because without the
+pepper every candidate password produces the wrong input and no amount of
+guessing helps. The iteration count only matters if the pepper leaks too, and a
+pepper in Worker secrets does not leak with a database dump.
 
-`wrangler.toml` currently sets `PBKDF2_ITERATIONS = "600000"` for staging and
-production, and `100000` locally so development stays quick. The count is stored
-inside each hash, so it can be changed later without locking anyone out —
-`needsRehash` in [`src/lib/password.ts`](../../src/lib/password.ts) upgrades a
-hash on the next successful sign-in.
+What this costs:
 
-### If the free plan has to be used
+- The pepper is now a single point of failure. **Lose it and every password
+  becomes unverifiable** — there is no recovery but a reset for every user. It
+  belongs in whatever holds your other irreplaceable secrets, not only in
+  Cloudflare.
+- `loadEnv` refuses to start outside development without it, so it cannot be
+  forgotten on a deploy.
+- Rotation is supported: set `PASSWORD_PEPPER_PREVIOUS` to the old value and
+  old hashes keep verifying while `needsRehash` rebuilds each one on its
+  owner's next sign-in. Remove the previous value once nobody is left on it.
 
-Add a **pepper**: HMAC-SHA256 the password with a secret held only in Worker
-secrets before running PBKDF2. A stolen database is then useless on its own,
-because the attacker also needs the pepper, which never touches Postgres. One
-HMAC costs microseconds. That does not make 20,000 iterations good, but it
-removes the worst consequence of it.
+Were the paid plan ever taken ($5/month, 30 s CPU), raise
+`PBKDF2_ITERATIONS` to 600,000 and keep the pepper. The count lives inside
+each stored hash, so raising it needs no migration: `needsRehash` upgrades
+each hash as its owner signs in.
 
-This is not implemented. It changes the stored hash format, so it belongs with
-the auth service in M2 — decide the plan question first.
+### Still to check
+
+- [ ] Re-measure on staging. These numbers are from local `workerd` on this
+      machine, and the margin at 20,000 is ~3 ms. If the edge is slower, drop to
+      15,000 — still fine, given the pepper — rather than risk sign-ins failing.
 
 ## 2. Nodemailer over SMTP from the Worker
 

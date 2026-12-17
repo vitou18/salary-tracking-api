@@ -120,6 +120,7 @@ docs/        generated openapi.json and the API guide
 - "Today" and "this month" are worked out in the **user's** timezone.
 - Every query runs inside `withUser(sql, userId, fn)`, which opens a transaction and sets `app.user_id` so row-level security applies.
 - The session lives in one `HttpOnly; Secure; SameSite=Strict` cookie. No token is ever returned in a response body.
+- Passwords are PBKDF2-SHA256 with a secret pepper HMAC'd in first. The pepper never reaches Postgres, so a stolen database cannot be attacked offline. The iteration count and pepper id travel inside each stored hash, so both can be changed without locking anyone out.
 - Import `z` from `src/lib/zod.ts`, not from `zod`, so `.openapi()` is available and the docs stay generated from the same schemas.
 
 ## Running on Workers

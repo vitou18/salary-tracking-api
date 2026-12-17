@@ -25,6 +25,8 @@ export interface Bindings {
 
   // secrets (`wrangler secret put` / `.dev.vars`)
   SESSION_COOKIE_SECRET: string;
+  PASSWORD_PEPPER?: string;
+  PASSWORD_PEPPER_PREVIOUS?: string;
   SMTP_HOST?: string;
   SMTP_PORT?: string;
   SMTP_USER?: string;
@@ -62,8 +64,17 @@ const envSchema = z.object({
   appBaseUrl: z.string().url(),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   /** Raised over time; stored with each hash so old hashes keep verifying. */
-  pbkdf2Iterations: z.coerce.number().int().min(10_000).max(1_000_000).default(100_000),
+  pbkdf2Iterations: z.coerce.number().int().min(10_000).max(1_000_000).default(20_000),
   sessionCookieSecret: z.string().min(32, 'must be at least 32 characters'),
+  /**
+   * HMAC'd into every password before PBKDF2, from a secret that never reaches
+   * Postgres. On the Workers free plan the affordable iteration count is low,
+   * and this is what stops a stolen database being attacked offline at all
+   * (docs/setup/runtime-measurements.md).
+   */
+  passwordPepper: z.string().min(32, 'must be at least 32 characters').optional(),
+  /** The pepper being rotated out, so hashes made with it still verify. */
+  passwordPepperPrevious: z.string().min(32, 'must be at least 32 characters').optional(),
   /** `null` when no SMTP values are configured: mail is then disabled. */
   smtp: z
     .object({
@@ -92,8 +103,10 @@ export function loadEnv(bindings: Bindings): AppEnv {
     appOrigins: bindings.APP_ORIGIN,
     appBaseUrl: bindings.APP_BASE_URL,
     logLevel: bindings.LOG_LEVEL ?? 'info',
-    pbkdf2Iterations: bindings.PBKDF2_ITERATIONS ?? 100_000,
+    pbkdf2Iterations: bindings.PBKDF2_ITERATIONS ?? 20_000,
     sessionCookieSecret: bindings.SESSION_COOKIE_SECRET,
+    passwordPepper: bindings.PASSWORD_PEPPER,
+    passwordPepperPrevious: bindings.PASSWORD_PEPPER_PREVIOUS,
     smtp: smtpConfigured
       ? {
           host: bindings.SMTP_HOST,
@@ -116,6 +129,17 @@ export function loadEnv(bindings: Bindings): AppEnv {
     throw new Error('Invalid Worker environment: the HYPERDRIVE binding is missing');
   }
 
+  // Development may run without a pepper so a fresh clone works; anywhere real
+  // passwords are stored, it is required. Deploying without it would silently
+  // produce hashes that are only as strong as the iteration count, which on the
+  // free plan is not strong enough.
+  if (result.data.environment !== 'development' && !result.data.passwordPepper) {
+    throw new Error(
+      'Invalid Worker environment: PASSWORD_PEPPER is required outside development. ' +
+        'Set it with: wrangler secret put PASSWORD_PEPPER',
+    );
+  }
+
   return result.data;
 }
 
@@ -130,4 +154,17 @@ export function getEnv(bindings: Bindings): AppEnv {
 /** Test seam: forget the cached env. */
 export function resetEnvCache(): void {
   cached = undefined;
+}
+
+/** The password policy the auth module hashes and verifies with. */
+export function passwordPolicy(env: AppEnv): {
+  iterations: number;
+  pepper?: string | undefined;
+  previousPepper?: string | undefined;
+} {
+  return {
+    iterations: env.pbkdf2Iterations,
+    pepper: env.passwordPepper,
+    previousPepper: env.passwordPepperPrevious,
+  };
 }

@@ -1,4 +1,4 @@
-import { hashPassword, verifyPassword } from '../../lib/password';
+import { hashPassword, verifyPassword, type PasswordPolicy } from '../../lib/password';
 import type { z } from '../../lib/zod';
 import type { pbkdf2ResponseSchema } from './diagnostics.schema';
 
@@ -11,7 +11,11 @@ type Pbkdf2Report = z.infer<typeof pbkdf2ResponseSchema>;
  * WebCrypto's deriveBits is the dominant cost of a sign-in, so this times a
  * real hash and a real verify rather than estimating.
  */
-export async function measurePbkdf2(iterations: number, samples: number): Promise<Pbkdf2Report> {
+export async function measurePbkdf2(
+  policy: PasswordPolicy,
+  samples: number,
+): Promise<Pbkdf2Report> {
+  const { iterations } = policy;
   const password = 'correct horse battery staple';
 
   const hashTimings: number[] = [];
@@ -20,11 +24,11 @@ export async function measurePbkdf2(iterations: number, samples: number): Promis
 
   for (let i = 0; i < samples; i += 1) {
     const hashStart = performance.now();
-    stored = await hashPassword(password, iterations);
+    stored = await hashPassword(password, policy);
     hashTimings.push(performance.now() - hashStart);
 
     const verifyStart = performance.now();
-    await verifyPassword(password, stored);
+    await verifyPassword(password, stored, policy);
     verifyTimings.push(performance.now() - verifyStart);
   }
 

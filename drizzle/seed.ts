@@ -284,7 +284,11 @@ async function main(): Promise<void> {
     }
 
     const month = demoMonth();
-    const passwordHash = await hashPassword(DEMO_PASSWORD, SEED_ITERATIONS);
+    // No pepper: the seed runs in Node, outside the Worker that holds the secret.
+    // The demo account is for development only, so the hash is never used to
+    // protect anything real -- and signing in as it needs PASSWORD_PEPPER unset
+    // locally, which is the default for a fresh clone.
+    const passwordHash = await hashPassword(DEMO_PASSWORD, { iterations: SEED_ITERATIONS });
 
     await sql.begin(async (tx) => {
       // Replace rather than merge, so the data is identical on every run.

@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { passwordPolicy } from '../../config/env';
 import { sendData } from '../../lib/response';
 import { sendMail } from '../../lib/mailer';
 import { measurePbkdf2 } from './diagnostics.service';
@@ -6,7 +7,10 @@ import { pbkdf2QuerySchema, testEmailBodySchema } from './diagnostics.schema';
 
 export async function getPbkdf2Cost(req: Request, res: Response): Promise<void> {
   const { iterations, samples } = pbkdf2QuerySchema.parse(req.query);
-  const report = await measurePbkdf2(iterations, samples);
+
+  // The configured pepper is included, so the figure reflects what a real
+  // sign-in costs rather than PBKDF2 in isolation.
+  const report = await measurePbkdf2({ ...passwordPolicy(req.ctx.env), iterations }, samples);
 
   req.ctx.log.info('pbkdf2 measured', {
     iterations,

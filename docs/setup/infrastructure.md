@@ -85,10 +85,19 @@ wrangler hyperdrive list
 openssl rand -base64 32
 
 wrangler secret put SESSION_COOKIE_SECRET --env staging
-wrangler secret put SMTP_PASSWORD        --env staging
+wrangler secret put PASSWORD_PEPPER       --env staging
+wrangler secret put SMTP_PASSWORD         --env staging
 wrangler secret put SESSION_COOKIE_SECRET --env production
-wrangler secret put SMTP_PASSWORD        --env production
+wrangler secret put PASSWORD_PEPPER       --env production
+wrangler secret put SMTP_PASSWORD         --env production
 ```
+
+`PASSWORD_PEPPER` is the one secret here you cannot regenerate: every stored
+password hash depends on it, and losing it means a password reset for every
+user. Keep a copy wherever your other irreplaceable secrets live. The Worker
+refuses to start without it outside development, so it cannot be left off a
+deploy by accident. See
+[runtime-measurements.md](runtime-measurements.md) for why it exists.
 
 Non-secret SMTP values (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM`) can
 go in `[env.*.vars]` in `wrangler.toml`, or be set as secrets too — the Worker
@@ -147,7 +156,8 @@ log in.
 - [ ] `salary_app` role created in both, password saved
 - [ ] `pnpm db:migrate` applied to both
 - [ ] Hyperdrive config created per environment, ids in `wrangler.toml`
-- [ ] `SESSION_COOKIE_SECRET` and `SMTP_PASSWORD` set for staging and production
+- [ ] `SESSION_COOKIE_SECRET`, `PASSWORD_PEPPER` and `SMTP_PASSWORD` set for staging and production
+- [ ] `PASSWORD_PEPPER` backed up somewhere other than Cloudflare
 - [ ] SMTP mailbox working; SPF, DKIM and DMARC all pass
 - [ ] staging Worker deployed, `/health` returns `database: "ok"`
 - [ ] production route `/api/*` bound to the Worker
