@@ -1,0 +1,201 @@
+### Salary Tracking -- Dashboard (PLAN M7)
+#
+# For the VS Code REST Client extension (humao.rest-client). Click
+# "Send Request" above each block, top to bottom; cookies carry between them.
+#
+# This file builds a month from nothing and watches every figure move. Run it
+# in order and read the dashboard after each change -- that is the point of it.
+
+@host = http://127.0.0.1:8787
+@api = {{host}}/api/v1
+
+@email = dashboard+{{$timestamp}}@example.com
+@password = correct horse battery staple
+
+###
+# @name register
+# 1. A fresh account in Phnom Penh. Six categories, no income yet.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Sok Dara",
+  "timezone": "Asia/Phnom_Penh"
+}
+
+###
+# @name emptyDashboard
+# 2. Nothing is set up, so currencies is [] -- not two blocks of zeroes. The
+#    month, today's date and the day counts are still there, so the screen has
+#    something to draw. Show the "set up your income" state.
+GET {{api}}/dashboard
+
+###
+# @name categories
+GET {{api}}/categories
+
+@food = {{categories.response.body.data.0.id}}
+@transport = {{categories.response.body.data.1.id}}
+
+###
+# @name setIncome
+# 3. $1,200 and 2,000,000 riel a month.
+PUT {{api}}/income-settings
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "mode": "fixed",
+  "payday": 1,
+  "defaults": [
+    { "currency": "USD", "amount": "1200.00" },
+    { "currency": "KHR", "amount": "2000000" }
+  ]
+}
+
+###
+# @name dashboardWithIncome
+# 4. Two blocks now. Nothing spent, so:
+#      remaining  = income
+#      dailyLimit = floor(income / daysInMonth)   -- 1200/31 = 38.70
+#      safePerDay = floor(remaining / daysRemaining)
+#    safePerDay is the larger of the two: it is "what I can still spend each
+#    day", and nothing has been spent yet.
+GET {{api}}/dashboard
+
+###
+# @name setBudget
+# 5. A $120 monthly budget on Food.
+PATCH {{api}}/categories/{{food}}
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "budget": { "currency": "USD", "amount": "120.00" }
+}
+
+###
+# @name spendUnderBudget
+# 6. $95.40 of the $120. Under budget, so no alert yet.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Groceries",
+  "currency": "USD",
+  "amount": "95.40"
+}
+
+###
+# @name dashboardUnderBudget
+# 7. byCategory shows Food at 95.40 against a 120.00 budget, overBudget false.
+#    But spentToday (95.40) is already over dailyLimit (38.70), so there IS a
+#    DAILY_OVER alert -- the two limits are different questions.
+GET {{api}}/dashboard
+
+###
+# @name spendOverBudget
+# 8. $38.55 more. Food is now 133.95, past the $120 budget.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Dinner out",
+  "currency": "USD",
+  "amount": "38.55"
+}
+
+###
+# @name dashboardOverBudget
+# 9. Two alerts now: DAILY_OVER and CATEGORY_OVER. Note what CATEGORY_OVER
+#    carries -- code, currency, limit, actual, categoryName -- and what it does
+#    NOT: any sentence. The UI writes the words, because the profile has a
+#    language and the API has no business choosing Khmer phrasing.
+#
+#    remaining = 1200.00 - 133.95 = 1066.05, and safePerDay has dropped.
+GET {{api}}/dashboard
+
+###
+# @name spendInRiel
+# 10. Riel, in the same month. It lands in the KHR block and is never added to
+#     the dollars.
+POST {{api}}/expenses
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "categoryId": "{{food}}",
+  "name": "Market",
+  "currency": "KHR",
+  "amount": "82000"
+}
+
+###
+# @name dashboardBothCurrencies
+# 11. The KHR block shows Food at 82000 with budget NULL -- a $120 food budget
+#     says nothing about riel spending, so no comparison is offered. The USD
+#     block still shows the $120 budget.
+GET {{api}}/dashboard
+
+###
+# @name pastMonth
+# 12. A month that is over: daysRemaining 0 and safePerDay null. There are no
+#     days left to spread anything over. dailyLimit is still a figure -- it is
+#     a property of the month, not of today.
+#
+#     todayItems is empty too: today is not in this month.
+GET {{api}}/dashboard?month=2026-01
+
+###
+# @name futureMonth
+# 13. A month still to come: every day of it remains, nothing is spent, so
+#     safePerDay is the whole income spread over the whole month.
+GET {{api}}/dashboard?month=2027-06
+
+###
+# @name overriddenMonth
+# 14. Override this month's income, then re-read the dashboard. income follows
+#     the override, and remaining, dailyLimit and safePerDay all move with it.
+#     Change 2026-12 to whatever month you are actually in.
+PUT {{api}}/monthly-incomes/2026-12
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "amounts": [{ "currency": "USD", "amount": "1500.00", "note": "Year-end bonus" }]
+}
+
+###
+# @name dashboardAfterOverride
+# 15. income is 1500.00. GET /income/2026-12 says the same thing and says it
+#     came from an override -- the two cannot disagree, because they call the
+#     same function.
+GET {{api}}/dashboard
+
+###
+# @name confirmWithIncome
+GET {{api}}/income/2026-12
+
+###
+# @name badMonth
+# 16. 422 on month, not a silent fallback to this month.
+GET {{api}}/dashboard?month=2026-13
+
+###
+# @name unknownParam
+# 17. A typo in a parameter is a 422, with field "(query)" so you know where to
+#     look.
+GET {{api}}/dashboard?moth=2026-12
+
+###
+# @name noSession
+# 18. 401 without the cookie. Clear it in the REST Client, or run this in a
+#     fresh window.
+GET {{api}}/dashboard

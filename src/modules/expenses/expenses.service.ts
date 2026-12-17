@@ -137,18 +137,44 @@ export interface ExpenseList {
   total: number;
 }
 
+/**
+ * What `selectExpenses` can filter on: the public query, plus one field that is
+ * deliberately *not* public.
+ *
+ * `localDate` is not in `expensesQuerySchema`, so no request can set it. It
+ * exists for the dashboard's "today's items", which needs one calendar day in
+ * the user's timezone. It is left off the public endpoint because `?month=`
+ * plus client-side filtering already answers every version of the question a UI
+ * asks, and a second date parameter would need its own rules about how it
+ * interacts with `month` -- rules nobody has asked for.
+ */
+export interface ExpenseFilters extends ExpensesQuery {
+  /** A calendar day in the user's timezone, `YYYY-MM-DD`. Internal. */
+  localDate?: string;
+}
+
 export async function listExpenses(
   sql: Sql,
   userId: string,
   query: ExpensesQuery,
 ): Promise<ExpenseList> {
+  return withUser(sql, userId, (tx) => selectExpenses(tx, query));
+}
+
+/**
+ * The list, inside a transaction the caller already has open.
+ *
+ * Exported for the dashboard (M7), which needs today's items and the recent
+ * ones alongside the month's totals and must read them all from one consistent
+ * snapshot -- and which should not reimplement the expense shape to do it.
+ * Anything that already knows which user it is acting for calls this; anything
+ * holding only a client calls `listExpenses`.
+ */
+export async function selectExpenses(tx: Tx, query: ExpenseFilters): Promise<ExpenseList> {
   const month = query.month ? parseMonth(query.month) : null;
   const offset = (query.page - 1) * query.pageSize;
 
-  const rows = await withUser(
-    sql,
-    userId,
-    (tx) => tx<(ExpenseRow & { total: number })[]>`
+  const rows = await tx<(ExpenseRow & { total: number })[]>`
       select ${EXPENSE_COLUMNS(tx)},
              -- One window count rather than a second query: the UI needs the
              -- total to draw the pager, and running the filters twice would let
@@ -164,6 +190,14 @@ export async function listExpenses(
            and e.spent_at <  (select ends_at   from public.user_month_range(u.timezone, ${month.firstDay}))`
           : tx`true`
       }
+        and ${
+          // Internal; see `ExpenseFilters`. The same function the response's
+          // `localDate` is computed with, so "today's items" and an item that
+          // says today can never be two different days.
+          query.localDate
+            ? tx`public.user_local_date(e.spent_at, u.timezone) = ${query.localDate}`
+            : tx`true`
+        }
         and ${query.categoryId ? tx`e.category_id = ${query.categoryId}` : tx`true`}
         and ${query.currency ? tx`e.currency = ${query.currency}` : tx`true`}
         and ${
@@ -174,8 +208,7 @@ export async function listExpenses(
         }
       ${orderBy(tx, query.sort)}
       limit ${query.pageSize} offset ${offset}
-    `,
-  );
+    `;
 
   return {
     expenses: rows.map(toResponse),

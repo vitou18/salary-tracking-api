@@ -78,6 +78,39 @@ export async function withUser<T>(
 }
 
 /**
+ * The same, but every statement inside sees **one** snapshot of the database.
+ *
+ * For a read that spans several statements and has to add up. The default
+ * isolation level is READ COMMITTED, where each statement takes a *fresh*
+ * snapshot -- so a dashboard asking for totals, then today's items, then the
+ * recent ones can land either side of an expense logged in between, and report
+ * a `spent` that does not match the list under it. Nobody would ever reproduce
+ * that bug on purpose, and a user would just see figures that do not agree.
+ *
+ * REPEATABLE READ fixes it for the price of nothing here: a read-only
+ * transaction cannot raise a serialization failure at this level (only writes
+ * conflict), so there is no retry to write and no error to handle. READ ONLY is
+ * declared as well, so a write accidentally added to one of these is refused by
+ * Postgres rather than silently working.
+ *
+ * `SET LOCAL` is permitted in a read-only transaction, so `app.user_id` is still
+ * set the same way.
+ */
+export async function withUserSnapshot<T>(
+  sql: Sql,
+  userId: string,
+  fn: (tx: Tx) => Promise<T>,
+): Promise<T> {
+  // postgres.js appends this to BEGIN, which is the only place these can go --
+  // `SET TRANSACTION ISOLATION LEVEL` has to precede every other statement, and
+  // `set_config` below would already be too late.
+  return sql.begin('isolation level repeatable read read only', async (tx) => {
+    await tx`select set_config('app.user_id', ${userId}, true)`;
+    return fn(tx);
+  });
+}
+
+/**
  * For the few statements that must run before a user is known: login, register,
  * password reset and the health check. Those tables are reachable without
  * `app.user_id` by design; everything user-owned is not.

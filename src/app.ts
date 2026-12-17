@@ -16,6 +16,7 @@ import { incomeRouter } from './modules/income/income.routes';
 import { categoriesRouter } from './modules/categories/categories.routes';
 import { expensesRouter } from './modules/expenses/expenses.routes';
 import { recurringRouter } from './modules/recurring/recurring.routes';
+import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 
 /** JSON bodies are small -- a spending item, a settings object. */
 const BODY_LIMIT = 64 * 1024;
@@ -99,6 +100,7 @@ export function createApp(): Express {
   api.use(categoriesRouter);
   api.use(expensesRouter);
   api.use(recurringRouter);
+  api.use(dashboardRouter);
   // Feature routers are mounted here as each module lands (PLAN section 9).
   app.use(API_PREFIX, api);
 

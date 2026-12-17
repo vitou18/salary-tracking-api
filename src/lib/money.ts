@@ -11,11 +11,22 @@ import type { Currency } from '../config/constants';
  *
  * **Why strings and not numbers.** `0.1 + 0.2` is `0.30000000000000004`, and a
  * monthly total is thousands of additions. Postgres `numeric` is exact, so
- * arithmetic belongs there; this module only parses, checks and formats.
+ * summing belongs there -- every total this app reports is a `sum()`, not a
+ * loop in JavaScript.
  *
- * **Why not minor units.** Riel has no subunit in circulation, so "cents" would
- * mean one thing for USD and nothing for KHR. The decimal string is what both
- * the database column and a person actually use.
+ * **Why there is still arithmetic here.** The dashboard divides (PLAN section
+ * 6: "safe per day = remaining income / days left including today"), and the
+ * divisor is a count of days in the *user's* timezone. Rather than push that
+ * into SQL, where the formula would be hard to read and harder to test, the few
+ * sums and divisions it needs are done below in exact integer hundredths --
+ * the same scale as the `numeric(14,2)` column, so nothing is lost on the way
+ * in or out. `999,999,999,999.99` is `99,999,999,999,999` hundredths, still
+ * well inside `Number.MAX_SAFE_INTEGER`, so these are exact integers and not
+ * floats pretending.
+ *
+ * Hundredths are the column's scale, not a claim about currency. There is no
+ * "riel cent": `fromHundredths` writes each currency the way that currency is
+ * written, and `divideAmount` rounds down to a whole riel.
  */
 
 /**
@@ -138,4 +149,80 @@ export function describeMoneyProblem(problem: MoneyProblem, currency: Currency):
 /** How many decimals a currency is written with, for the docs and the UI. */
 export function decimalsFor(currency: Currency): number {
   return DECIMALS[currency];
+}
+
+// ---------------------------------------------------------------------------
+// Exact arithmetic, in integer hundredths. See the module comment for why this
+// is here at all, and why hundredths are safe.
+// ---------------------------------------------------------------------------
+
+/**
+ * An amount as an exact integer number of hundredths.
+ *
+ * Accepts what Postgres returns (`"635.25"`, `"2000000.00"`) and what this
+ * module emits for KHR (`"2000000"`). Not a validator -- `parseAmount` is --
+ * so it assumes a plain decimal and throws on anything else rather than
+ * returning a quietly wrong number.
+ */
+export function toHundredths(value: string): number {
+  const match = /^(-?)(\d+)(?:\.(\d{0,2})\d*)?$/.exec(value.trim());
+  if (!match) throw new Error(`not an amount: ${value}`);
+
+  const [, sign, whole, fraction = ''] = match as unknown as [string, string, string, string?];
+  const units = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+
+  return sign === '-' ? -units : units;
+}
+
+/** The other direction, written the way this currency writes amounts. */
+export function fromHundredths(units: number, currency: Currency): string {
+  const negative = units < 0;
+  const absolute = Math.abs(units);
+  const text = `${Math.trunc(absolute / 100)}.${String(absolute % 100).padStart(2, '0')}`;
+
+  return `${negative ? '-' : ''}${formatAmount(text, currency)}`;
+}
+
+/** `a - b`, both as amounts in the same currency. Never across currencies. */
+export function subtractAmounts(a: string, b: string, currency: Currency): string {
+  return fromHundredths(toHundredths(a) - toHundredths(b), currency);
+}
+
+/**
+ * `amount / divisor`, **rounded down** to something this currency can actually
+ * be paid in -- a cent for USD, a whole riel for KHR.
+ *
+ * Down, not nearest, because every use of this is a limit or an allowance:
+ * "you may spend this much per day". Rounding 11.295 up to 11.30 tells someone
+ * they can spend a cent they do not have, thirty-one times over. PLAN section 6
+ * rounds the same way in its own example -- $350 over 31 days is $11.29, not
+ * $11.30.
+ *
+ * Returns `null` for a divisor of zero rather than an infinity: a month with no
+ * days left has no per-day figure, and that is a real case (see the dashboard).
+ */
+export function divideAmount(amount: string, divisor: number, currency: Currency): string | null {
+  if (!Number.isInteger(divisor) || divisor <= 0) return null;
+
+  // The step this currency moves in, in hundredths: 1 cent, or 100 for a riel.
+  const step = DECIMALS[currency] === 0 ? 100 : 1;
+  const exact = toHundredths(amount) / divisor;
+
+  return fromHundredths(Math.floor(exact / step) * step, currency);
+}
+
+/** `-1`, `0` or `1`, comparing two amounts of the same currency. */
+export function compareAmounts(a: string, b: string): number {
+  return Math.sign(toHundredths(a) - toHundredths(b));
+}
+
+/**
+ * `share` per cent of `amount`, rounded down to the currency's step -- the
+ * figure a monthly threshold alert compares against.
+ */
+export function percentOfAmount(amount: string, share: number, currency: Currency): string {
+  const step = DECIMALS[currency] === 0 ? 100 : 1;
+  const exact = (toHundredths(amount) * share) / 100;
+
+  return fromHundredths(Math.floor(exact / step) * step, currency);
 }

@@ -230,61 +230,61 @@ A **phase** has one clear result. A **slice** is one task of about half a day to
 
 **Phase 0.1 — Repository and tooling**
 - [ ] Create repo, `main` and `develop` branches, protected merge rules
-- [ ] TypeScript, ESLint, Prettier, Husky + lint-staged
-- [ ] `.dev.vars.example` and env checks with Zod (fail fast on missing values)
-- [ ] README: run locally in under 10 minutes
+- [x] TypeScript, ESLint, Prettier, Husky + lint-staged
+- [x] `.dev.vars.example` and env checks with Zod (fail fast on missing values)
+- [x] README: run locally in under 10 minutes
 
 **Phase 0.2 — Supabase, Hyperdrive and Cloudflare accounts**
 - [ ] Two Supabase Cloud projects (dev, prod), used as plain Postgres; create the `salary_app` role in each
 - [ ] One Hyperdrive config per environment with that project's connection string; bind it in `wrangler.toml`
-- [ ] Check which Supabase connection string Hyperdrive accepts (the direct host, or the session-mode pooler string that Cloudflare's Supabase guide recommends)
+- [x] Check which Supabase connection string Hyperdrive accepts (the direct host, or the session-mode pooler string that Cloudflare's Supabase guide recommends)
 - [ ] SMTP account on your mail server for reset emails; SPF, DKIM, DMARC on the mail domain
 - [ ] Worker created; route `/api/*` on the app domain to it
 - [ ] Session-cookie secret and SMTP password stored as Worker secrets
 
 **Phase 0.3 — API skeleton**
-- [ ] Express app wrapped with `httpServerHandler`, `nodejs_compat` on; helmet, cors, JSON body limit, Workers rate limiting
-- [ ] Response envelope, error classes, one error handler
-- [ ] Structured JSON logs with a request id
-- [ ] `GET /health` that runs `select 1` through Hyperdrive (proves Express + Hyperdrive + postgres.js on Workers)
-- [ ] Measure PBKDF2 cost on the Worker: pick the highest iteration count that fits the plan's CPU limit
+- [x] Express app wrapped with `httpServerHandler`, `nodejs_compat` on; helmet, cors, JSON body limit, Workers rate limiting
+- [x] Response envelope, error classes, one error handler
+- [x] Structured JSON logs with a request id
+- [x] `GET /health` that runs `select 1` through Hyperdrive (proves Express + Hyperdrive + postgres.js on Workers)
+- [x] Measure PBKDF2 cost on the Worker: pick the highest iteration count that fits the plan's CPU limit
 - [ ] Send one test email with Nodemailer from the Worker
-- [ ] OpenAPI generator and Swagger UI build
+- [x] OpenAPI generator and Swagger UI build
 
 **Phase 0.4 — CI/CD**
-- [ ] Pipeline on every merge request: lint, type check, tests
-- [ ] `drizzle-kit migrate` applies new SQL files before deploy
-- [ ] `wrangler deploy` to staging from `develop`, production from `main`
+- [x] Pipeline on every merge request: lint, type check, tests
+- [x] `drizzle-kit migrate` applies new SQL files before deploy
+- [x] `wrangler deploy` to staging from `develop`, production from `main`
 
 ### M1 — Database
 
 **Phase 1.1 — Tables**
-- [ ] users, sessions, password_resets
-- [ ] categories (the API copies the 6 defaults on register)
-- [ ] income_settings, monthly_incomes
-- [ ] expenses, recurring_expenses
-- [ ] alert_settings with defaults
+- [x] users, sessions, password_resets
+- [x] categories (the API copies the 6 defaults on register)
+- [x] income_settings, monthly_incomes
+- [x] expenses, recurring_expenses
+- [x] alert_settings with defaults
 
 **Phase 1.2 — Security**
-- [ ] `salary_app` role with table rights only; RLS policies on every app table using `current_setting('app.user_id')`
-- [ ] `withUser(userId, fn)` helper: one transaction, `SET LOCAL app.user_id`, used by every service
-- [ ] Test with two users: B can never read or change A's rows, even through a query with no `where`
+- [x] `salary_app` role with table rights only; RLS policies on every app table using `current_setting('app.user_id')`
+- [x] `withUser(userId, fn)` helper: one transaction, `SET LOCAL app.user_id`, used by every service
+- [x] Test with two users: B can never read or change A's rows, even through a query with no `where`
 
 **Phase 1.3 — Functions and performance**
-- [ ] `monthly_summary(user, month)`
-- [ ] Indexes on expenses
-- [ ] Seed: one demo user with a month of spending (dev only)
+- [x] `monthly_summary(user, month)`
+- [x] Indexes on expenses
+- [x] Seed: one demo user with a month of spending (dev only)
 
 ### M2 — Auth and accounts
 
 **Phase 2.1 — API**
-- [ ] Register: validate, hash the password, create user, default categories, income and alert settings in one transaction, start a session
-- [ ] Login and logout: check the hash, create or delete the session row, set or clear the `st_session` cookie (`HttpOnly; Secure; SameSite=Strict`)
-- [ ] Forgot and reset password: hashed one-time token, email with the link, all sessions deleted on reset
-- [ ] Auth middleware: hash the cookie value, load the session and user, extend the sliding expiry
-- [ ] Sessions list and sign out other devices
-- [ ] CSRF middleware: check `Origin` and the `X-Requested-With` header on POST, PUT, PATCH, DELETE
-- [ ] Stricter rate limit on auth routes (e.g. 10 tries per 15 minutes)
+- [x] Register: validate, hash the password, create user, default categories, income and alert settings in one transaction, start a session
+- [x] Login and logout: check the hash, create or delete the session row, set or clear the `st_session` cookie (`HttpOnly; Secure; SameSite=Strict`)
+- [x] Forgot and reset password: hashed one-time token, email with the link, all sessions deleted on reset
+- [x] Auth middleware: hash the cookie value, load the session and user, extend the sliding expiry
+- [x] Sessions list and sign out other devices
+- [x] CSRF middleware: check `Origin` and the `X-Requested-With` header on POST, PUT, PATCH, DELETE
+- [x] Stricter rate limit on auth routes (e.g. 10 tries per 15 minutes)
 
 **Phase 2.2 — Docs:** auth guide (cookie name and flags, session lifetime, reset flow, CSRF header, error codes, password rules)
 
@@ -305,10 +305,10 @@ A **phase** has one clear result. A **slice** is one task of about half a day to
 ### M6 — Spending
 
 - **6.1 API:**
-  - [ ] Create, read, update, delete one expense, each with its own currency
-  - [ ] List with month, category, name search, sort, pagination
-  - [ ] Recurring expenses CRUD
-  - [ ] Cron Trigger job that creates repeats each month (daily run, safe to run twice)
+  - [x] Create, read, update, delete one expense, each with its own currency
+  - [x] List with month, category, name search, sort, pagination
+  - [x] Recurring expenses CRUD
+  - [x] Cron Trigger job that creates repeats each month (daily run, safe to run twice)
 - **6.2 Docs:** expenses and recurring guide with filter and sort examples
 - **6.3 Test:** amount ≤ 0 refused; spending at 23:59 / 00:01 lands on the right day in Asia/Phnom_Penh; repeat created once per month
 
@@ -340,7 +340,7 @@ A **phase** has one clear result. A **slice** is one task of about half a day to
 
 - [ ] OWASP Top 10 review, `pnpm audit`, secrets scan, CORS and headers check
 - [ ] Nightly `pg_dump` of prod from CI, using the direct connection string (or Supabase backups on a paid plan), and a tested restore
-- [ ] Daily job also deletes expired sessions and reset tokens
+- [x] Daily job also deletes expired sessions and reset tokens
 - [ ] Monitoring: Workers Logs and analytics, Cloudflare health check on `/health`
 - [ ] Full API docs pack v1.0 (Swagger, Word guide, changelog)
 

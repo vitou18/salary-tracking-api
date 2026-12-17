@@ -8,6 +8,50 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Added — Dashboard (`/api/v1/dashboard`)
+
+PLAN M7. Guide: [docs/api/dashboard.md](docs/api/dashboard.md). Test calls:
+[docs/api/dashboard.http](docs/api/dashboard.http).
+
+- `GET /dashboard?month=` — income, spent, remaining, safe per day, by
+  category, today's items, recent items and active alerts, per currency.
+
+**Build the whole home screen from this one call.** It is answered inside a
+single REPEATABLE READ transaction, so `income − spent` always equals
+`remaining` and the totals always match the list beneath them. Assembling the
+same screen from four endpoints reintroduces exactly the disagreement this
+exists to prevent.
+
+Every formula is written out in the guide and in the OpenAPI description.
+The two that get confused:
+
+- **`dailyLimit`** = `income ÷ daysInMonth` — one day's share of the month. It
+  does not move as the month goes on.
+- **`safePerDay`** = `remaining ÷ daysRemaining` — what can still be spent each
+  day. It moves every time money is spent.
+
+Rounding is always **down**, because each is an allowance; $350 over 31 days is
+$11.29, and riel rounds to a whole riel. `safePerDay` is floored at zero rather
+than going negative, and is `null` for a month with no days left.
+
+Three things to build around:
+
+- **`null` is not zero.** `income: null` means "no income in this currency" —
+  show no progress bar, not a bar at 0 %.
+- **A currency block appears when there is income in it _or_ spending in it.**
+  A user paid only in dollars who bought one thing in riel still gets a KHR
+  block with `income: null`. An account with nothing set up gets
+  `currencies: []`, which is a real state and not a failure.
+- **Alerts carry figures, not sentences.** `code`, `currency`, `limit`,
+  `actual`, `categoryName` — and the UI writes the words, because a profile has
+  `language: en | km`. `DAILY_OVER` and `CATEGORY_OVER` fire strictly over;
+  `MONTHLY_THRESHOLD` fires at "reached", on purpose, because its job is to warn
+  before the money is gone.
+
+Nothing about alerts is stored: they are derived per request, so there is no
+stale row claiming an over-budget that was fixed an hour ago. Reading and
+changing the alert settings is still M9; this endpoint applies them.
+
 ### Added — Spending (`/api/v1/expenses`, `/recurring-expenses`)
 
 PLAN M6. Guide: [docs/api/expenses.md](docs/api/expenses.md). Test calls:
