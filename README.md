@@ -105,8 +105,21 @@ src/
   jobs/        Cron Trigger handlers
 scripts/     dev launcher and other tooling
 tests/       integration tests, one file per module
-docs/        generated openapi.json and the API guide
+docs/
+  api/         one guide per module for the UI team, plus .http test calls
+  setup/       infrastructure, CI and runtime measurements
+  site/        generated openapi.json, Swagger UI and Redoc (not in git)
 ```
+
+### API docs for the UI team
+
+One guide per module, written to be read without asking us anything
+(PLAN section 8). Each has a companion `.http` file for the VS Code REST
+Client, and [CHANGELOG.md](CHANGELOG.md) records what changed.
+
+| Module            | Guide                                | Test calls                               |
+| ----------------- | ------------------------------------ | ---------------------------------------- |
+| Auth and accounts | [docs/api/auth.md](docs/api/auth.md) | [docs/api/auth.http](docs/api/auth.http) |
 
 - **routes** — URL and middleware only
 - **controller** — reads the request, calls the service, sends the response

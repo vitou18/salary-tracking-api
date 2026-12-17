@@ -93,10 +93,13 @@ describe('errors', () => {
     });
   });
 
+  // These four send `X-Requested-With` because the CSRF check runs before the
+  // body parser, so without it they would all be a 403 about CSRF rather than
+  // the body error each one is testing. tests/auth.test.ts covers that check.
   it('rejects a body that is not valid JSON', async () => {
     const response = await SELF.fetch('https://api.test/api/v1/diagnostics/test-email', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'salary-tracking' },
       body: '{not json',
     });
 
@@ -108,7 +111,7 @@ describe('errors', () => {
   it('rejects a body that is not JSON at all', async () => {
     const response = await SELF.fetch('https://api.test/api/v1/diagnostics/test-email', {
       method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
+      headers: { 'Content-Type': 'text/plain', 'X-Requested-With': 'salary-tracking' },
       body: 'hello',
     });
 
@@ -118,7 +121,7 @@ describe('errors', () => {
   it('rejects a body over the 64 KiB limit', async () => {
     const response = await SELF.fetch('https://api.test/api/v1/diagnostics/test-email', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'salary-tracking' },
       body: JSON.stringify({ to: `${'a'.repeat(70_000)}@example.com` }),
     });
 
@@ -128,7 +131,7 @@ describe('errors', () => {
   it('reports every bad field at once, with field and issue', async () => {
     const response = await SELF.fetch('https://api.test/api/v1/diagnostics/test-email', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'salary-tracking' },
       body: JSON.stringify({ to: 'not-an-email' }),
     });
 

@@ -6,6 +6,7 @@ import {
 import { z } from '../lib/zod';
 import { API_PREFIX } from '../config/constants';
 import { healthPaths } from '../modules/health/health.docs';
+import { authPaths } from '../modules/auth/auth.docs';
 
 /**
  * PLAN section 8: `openapi.json` is generated from the same Zod schemas the
@@ -85,6 +86,7 @@ export function buildRegistry(): OpenAPIRegistry {
 
   // Module docs. Add one line per module as it lands (PLAN section 9).
   healthPaths(registry);
+  authPaths(registry);
 
   return registry;
 }
@@ -125,6 +127,10 @@ export function buildOpenApiDocument(serverUrl: string) {
       license: { name: 'Proprietary' },
     },
     servers: [{ url: serverUrl, description: 'API base URL' }],
+    // The session cookie is the default for every path. The handful that are
+    // public -- health, register, login, the password-reset pair -- override it
+    // with `security: []`, so a new endpoint is private unless it says so.
+    security: [{ sessionCookie: [] }],
     tags: [
       { name: 'Health', description: 'Service and database status' },
       { name: 'Auth', description: 'Register, sign in, sessions and password reset' },

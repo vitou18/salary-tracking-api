@@ -64,10 +64,18 @@ export default defineConfig({
      * the TLS handshake, and the row-level security setup runs several
      * statements in sequence.
      *
+     * It is worse than that for the end-to-end auth tests, which go through
+     * `SELF.fetch`: locally, Hyperdrive has no pool and opens a fresh
+     * connection per request, so every single call pays the handshake again.
+     * Registering an account is one connection plus six statements, and a test
+     * that registers two users and then exercises both runs to about 30 s.
+     *
      * Production does not pay this: Hyperdrive keeps warm connections at the
-     * edge, so a request pays query round trips but not the handshake.
+     * edge, so a request pays query round trips but not the handshake. The
+     * figures above are the argument for moving the database to a region near
+     * its users rather than for raising this number again.
      */
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 });

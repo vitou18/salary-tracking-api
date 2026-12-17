@@ -1,0 +1,160 @@
+### Salary Tracking -- Auth and accounts (PLAN M2)
+#
+# Ready-made calls for the VS Code REST Client extension
+# (humao.rest-client). Open this file, then click "Send Request" above each
+# block, top to bottom.
+#
+# The REST Client keeps cookies between requests, so once you register or log
+# in, everything below is signed in. That is exactly how the browser behaves.
+#
+# Pick an environment from the status bar, or edit @host below.
+# Local: pnpm dev (http://127.0.0.1:8787)
+
+@host = http://127.0.0.1:8787
+@api = {{host}}/api/v1
+
+# A different address each run, so register does not hit 409 the second time.
+# Change it by hand if you want to come back to the same account.
+@email = sok+{{$timestamp}}@example.com
+@password = correct horse battery staple
+
+###
+# @name health
+# Outside /api/v1 and outside the rate limit. 503 means the database is down.
+GET {{host}}/health
+
+###
+# @name register
+# Creates the account AND signs it in: look for Set-Cookie: st_session=...
+# The body is the profile only -- no token, ever.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Sok Dara",
+  "defaultCurrency": "USD",
+  "language": "en",
+  "timezone": "Asia/Phnom_Penh"
+}
+
+###
+# @name registerAgain
+# The same address twice -> 409 CONFLICT, with email as the field.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "fullName": "Impostor"
+}
+
+###
+# @name registerShortPassword
+# 422, with "must be at least 12 characters" as the issue.
+POST {{api}}/auth/register
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "email": "too-short-{{$timestamp}}@example.com",
+  "password": "short",
+  "fullName": "Someone"
+}
+
+###
+# @name login
+# 200 and a second cookie: registering above already started one session, so
+# this account now has two. See /auth/sessions below.
+POST {{api}}/auth/login
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+###
+# @name loginWrongPassword
+# 401 INVALID_CREDENTIALS -- identical to the next one.
+POST {{api}}/auth/login
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "email": "{{email}}", "password": "not the right password" }
+
+###
+# @name loginUnknownAddress
+# 401 INVALID_CREDENTIALS -- byte for byte the same answer as above, and about
+# the same time. That is how the API avoids saying which addresses exist.
+POST {{api}}/auth/login
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "email": "nobody-here-{{$timestamp}}@example.com", "password": "{{password}}" }
+
+###
+# @name loginWithoutCsrfHeader
+# 403 CSRF_FAILED. Every POST/PUT/PATCH/DELETE needs the header.
+POST {{api}}/auth/login
+Content-Type: application/json
+
+{ "email": "{{email}}", "password": "{{password}}" }
+
+###
+# @name sessions
+# Both devices. `current: true` is the one this request came from.
+GET {{api}}/auth/sessions
+
+###
+# @name revokeSession
+# Sign another device out. Paste an id from the response above -- any id that
+# is not yours, or does not exist, gives the same 404.
+DELETE {{api}}/auth/sessions/00000000-0000-0000-0000-000000000000
+X-Requested-With: salary-tracking
+
+###
+# @name forgotPassword
+# 200 with the same message whatever the address. With no SMTP server
+# configured, `wrangler dev` logs the link instead of sending it -- look for
+# "password reset link" in the terminal.
+POST {{api}}/auth/forgot-password
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "email": "{{email}}" }
+
+###
+# @name forgotPasswordUnknownAddress
+# The same 200 and the same message.
+POST {{api}}/auth/forgot-password
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "email": "nobody-here-{{$timestamp}}@example.com" }
+
+###
+# @name resetPassword
+# Paste the token from the link in the terminal. 204, and every session of that
+# account is deleted -- including this one, so log in again afterwards.
+POST {{api}}/auth/reset-password
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "token": "PASTE_THE_TOKEN_FROM_THE_LINK",
+  "password": "a brand new long password"
+}
+
+###
+# @name logout
+# 204 and the cookie is cleared. Other devices stay signed in.
+POST {{api}}/auth/logout
+X-Requested-With: salary-tracking
+
+###
+# @name sessionsAfterLogout
+# 401 SESSION_EXPIRED: the session row is gone, so the cookie is worthless.
+GET {{api}}/auth/sessions

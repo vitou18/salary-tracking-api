@@ -6,10 +6,12 @@ import { contextMiddleware } from './middleware/context';
 import { jsonBody } from './middleware/body';
 import { errorHandler, notFoundHandler } from './middleware/error-handler';
 import { rateLimit } from './middleware/rate-limit';
+import { csrfGuard } from './middleware/csrf';
 import type { AppEnv } from './config/env';
 import { API_PREFIX } from './config/constants';
 import { healthRouter } from './modules/health/health.routes';
 import { diagnosticsRouter } from './modules/diagnostics/diagnostics.routes';
+import { authRouter } from './modules/auth/auth.routes';
 
 /** JSON bodies are small -- a spending item, a settings object. */
 const BODY_LIMIT = 64 * 1024;
@@ -71,6 +73,12 @@ export function createApp(): Express {
 
   app.use(securityHeaders);
   app.use(corsPolicy);
+
+  // Before the body parser, so a request forged by another site is refused
+  // without its body ever being read, let alone parsed (PLAN 2.1). After CORS,
+  // so the refusal still carries the headers a browser needs to read it.
+  app.use(csrfGuard());
+
   app.use(jsonBody({ limit: BODY_LIMIT }));
   app.use(cookieParser());
 
@@ -82,6 +90,7 @@ export function createApp(): Express {
   api.use(rateLimit('RATE_LIMITER'));
   // Refuses to answer outside `wrangler dev` (PLAN 0.3 measurements).
   api.use(diagnosticsRouter);
+  api.use(authRouter);
   // Feature routers are mounted here as each module lands (PLAN section 9).
   app.use(API_PREFIX, api);
 

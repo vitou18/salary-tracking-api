@@ -60,8 +60,11 @@ name = "AUTH_RATE_LIMITER"
 type = "ratelimit"
 namespace_id = "1002"
 # PLAN 2.1: ~10 tries per 15 minutes. `period` only accepts 10 or 60 seconds,
-# so this is 10 per minute per key; the auth service also counts failures in
-# the database for the longer window.
+# so this is 10 per minute per key. The auth routes make up the difference by
+# limiting two keys rather than one -- the caller's IP *and* the email address
+# in the body -- which stops a botnet working through a password list against
+# one account from thousands of addresses, something a wider window on the IP
+# key would not. See src/modules/auth/auth.routes.ts.
 simple = { limit = 10, period = 60 }
 
 # Daily at 00:15 UTC (07:15 Asia/Phnom_Penh): create due recurring expenses,
