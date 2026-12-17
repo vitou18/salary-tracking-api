@@ -41,8 +41,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.js'],
+    // Node-side tooling: plain JS, outside the TypeScript project.
+    files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     extends: [tseslint.configs.disableTypeChecked],
+    languageOptions: {
+      globals: { console: 'readonly', process: 'readonly' },
+    },
   },
   prettier,
 );

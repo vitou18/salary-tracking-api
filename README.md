@@ -1,12 +1,8 @@
 # Salary Tracking API
 
-REST API for the Salary Tracking app. Node.js + Express running on **Cloudflare
-Workers**, talking to **Supabase Cloud (PostgreSQL only)** through **Cloudflare
-Hyperdrive**. Accounts, sessions and password resets are handled by this API
-itself — there is no Supabase Auth.
+REST API for the Salary Tracking app. Node.js + Express running on **Cloudflare Workers**, talking to **Supabase Cloud (PostgreSQL only)** through **Cloudflare Hyperdrive**. Accounts, sessions and password resets are handled by this API itself — there is no Supabase Auth.
 
-See [PLAN.md](PLAN.md) for scope, database design, the API contract and the
-module-by-module delivery plan.
+See [PLAN.md](PLAN.md) for scope, database design, the API contract and the module-by-module delivery plan.
 
 ---
 
@@ -14,18 +10,17 @@ module-by-module delivery plan.
 
 ### 1. Prerequisites
 
-- **Node.js 20 or newer** (`node -v`)
-- **pnpm 9** — this repo pins it with `packageManager`. Enable it once with
-  `corepack enable` (needs an admin terminal on Windows). If you cannot enable
-  it, prefix every command with `corepack`, e.g. `corepack pnpm install`.
-- A **Supabase Cloud** project to use as a plain Postgres server (the free plan
-  is enough). You only need its connection string.
+- **Node.js 20 or newer** (`node -v`). Wrangler is pinned to 4.172.0, the last release that accepts Node 22.17; 4.173+ need 22.19.
+- **pnpm 9** — pinned by `packageManager`. Enable it once with `corepack enable` (an admin terminal on Windows). If you cannot, prefix every command with `corepack`: `corepack pnpm install`.
+- **A PostgreSQL database.** A Supabase Cloud project on the free plan, or a Postgres on your own machine.
 
 ### 2. Install
 
 ```bash
 pnpm install
 ```
+
+`postinstall` runs `wrangler types`, which writes `worker-configuration.d.ts` from `wrangler.toml`. That file is generated, git-ignored, and needed before `pnpm typecheck` will pass. Re-run `pnpm types` after any change to `wrangler.toml`.
 
 ### 3. Configure
 
@@ -34,66 +29,81 @@ cp .dev.vars.example .dev.vars
 cp .env.example .env
 ```
 
-Fill both in:
+| Value                                                                     | What it is                                                                                                                                                       |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in `.dev.vars` | The database local requests hit, connecting as the restricted `salary_app` role — the same role production uses, so row-level security is exercised locally too. |
+| `DATABASE_URL` in `.env`                                                  | The same database as its **owner**. Migrations create tables, grants and RLS policies, which `salary_app` is not allowed to do.                                  |
+| `SESSION_COOKIE_SECRET` in `.dev.vars`                                    | Any 32+ characters: `openssl rand -base64 32`.                                                                                                                   |
+| `SMTP_*` in `.dev.vars`                                                   | Your own mail server, for password-reset mail. Leave all five empty and reset links are logged instead of sent.                                                  |
 
-| Value                   | Where to find it                                                                                                                                                                             |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Connection string       | Supabase → Project Settings → Database → **Connection pooling**, _Session mode_ (port 5432). Hyperdrive needs this one, not the direct host — the direct host is IPv6-only on the free plan. |
-| `SESSION_COOKIE_SECRET` | `openssl rand -base64 32`                                                                                                                                                                    |
-| `SMTP_*`                | Your own mail server; only needed for password-reset emails.                                                                                                                                 |
+For Supabase, use the **session-mode pooler** string (Project Settings → Database → Connection pooling, port 5432), not the direct host: on the free plan the direct host is IPv6-only and Hyperdrive cannot reach it.
+
+Setting up the `salary_app` role, Hyperdrive and the mail domain is a one-time job per environment — [docs/setup/infrastructure.md](docs/setup/infrastructure.md) is the checklist.
 
 `.dev.vars` and `.env` are git-ignored. Never commit them.
 
 ### 4. Create the schema
 
 ```bash
-pnpm db:migrate     # applies drizzle/migrations to the database in .env
-pnpm db:seed        # optional: demo user + a month of spending (dev only)
+pnpm db:migrate     # applies drizzle/migrations as the owner from .env
+pnpm db:seed        # optional: demo user with a month of spending (dev only)
 ```
 
 ### 5. Run
 
 ```bash
-pnpm dev            # wrangler dev, http://localhost:8787
+pnpm dev
 curl http://localhost:8787/health
 ```
 
-A healthy response means Express, Hyperdrive and Postgres are all working:
-
 ```json
-{ "data": { "status": "ok", "database": "ok" } }
+{
+  "data": {
+    "status": "ok",
+    "database": "ok",
+    "environment": "development",
+    "databaseLatencyMs": 12,
+    "time": "2026-12-17T02:29:08.311Z"
+  }
+}
 ```
 
----
+That response means Express, Hyperdrive and postgres.js are all working together on the Workers runtime. A 503 with `"database": "error"` means the Worker is fine but Postgres is not reachable — check the connection string in `.dev.vars`.
 
 ## Commands
 
-| Command                                    | What it does                                         |
-| ------------------------------------------ | ---------------------------------------------------- |
-| `pnpm dev`                                 | Run the Worker locally with `wrangler dev`           |
-| `pnpm typecheck`                           | `tsc --noEmit`                                       |
-| `pnpm lint` / `pnpm lint:fix`              | ESLint                                               |
-| `pnpm format` / `pnpm format:check`        | Prettier                                             |
-| `pnpm test`                                | Vitest, inside the Workers runtime                   |
-| `pnpm db:generate`                         | Generate a new SQL migration from the Drizzle schema |
-| `pnpm db:migrate`                          | Apply pending migrations                             |
-| `pnpm db:seed`                             | Seed dev data                                        |
-| `pnpm docs:openapi`                        | Write `docs/openapi.json` from the Zod schemas       |
-| `pnpm deploy:staging` / `pnpm deploy:prod` | `wrangler deploy`                                    |
+| Command                                    | What it does                                                |
+| ------------------------------------------ | ----------------------------------------------------------- |
+| `pnpm dev`                                 | Run the Worker locally on port 8787                         |
+| `pnpm types`                               | Regenerate `worker-configuration.d.ts` from `wrangler.toml` |
+| `pnpm typecheck`                           | `tsc --noEmit`                                              |
+| `pnpm lint` / `pnpm lint:fix`              | ESLint                                                      |
+| `pnpm format` / `pnpm format:check`        | Prettier                                                    |
+| `pnpm test`                                | Vitest, inside the Workers runtime                          |
+| `pnpm db:generate`                         | Generate a SQL migration from the Drizzle schema            |
+| `pnpm db:migrate`                          | Apply pending migrations                                    |
+| `pnpm db:seed`                             | Seed dev data                                               |
+| `pnpm docs:openapi`                        | Write `docs/openapi.json` from the Zod schemas              |
+| `pnpm deploy:staging` / `pnpm deploy:prod` | `wrangler deploy`                                           |
 
 ## Layout
 
 ```
-drizzle/     schema (TypeScript) · migrations (generated SQL) · seed
+drizzle/
+  bootstrap/   one-time owner-only SQL (the salary_app role)
+  schema/      table definitions in TypeScript
+  migrations/  generated SQL, one file per change
 src/
   app.ts       Express app: helmet, cors, rate limit, routes
   worker.ts    Workers entry: httpServerHandler(app) + scheduled()
   config/      environment binding validation (Zod)
   lib/         db, password hashing, mailer, logger, errors, money, dates
-  middleware/  auth, CSRF, validate, error handler, request id
+  middleware/  context, body, auth, CSRF, validate, error handler
   modules/     one folder per feature: routes · controller · service · schema
+  shims/       replacements for packages that do not run on Workers
   docs/        OpenAPI spec built from the module schemas
   jobs/        Cron Trigger handlers
+scripts/     dev launcher and other tooling
 tests/       integration tests, one file per module
 docs/        generated openapi.json and the API guide
 ```
@@ -105,15 +115,21 @@ docs/        generated openapi.json and the API guide
 
 ## Conventions that matter
 
-- Money is `numeric(14,2)` in Postgres and a **string** in JSON (`"12.50"`).
-  Never a JavaScript float.
-- Every amount carries its currency (`USD` or `KHR`). Totals, limits and alerts
-  are per currency and are never added across currencies.
+- Money is `numeric(14,2)` in Postgres and a **string** in JSON (`"12.50"`). Never a JavaScript float.
+- Every amount carries its currency (`USD` or `KHR`). Totals, limits and alerts are per currency and never added across currencies.
 - "Today" and "this month" are worked out in the **user's** timezone.
-- Every query runs inside `withUser(userId, fn)`, which opens a transaction and
-  sets `app.user_id` so row-level security applies.
-- The session lives in one `HttpOnly; Secure; SameSite=Strict` cookie. No tokens
-  are ever returned in a response body.
+- Every query runs inside `withUser(sql, userId, fn)`, which opens a transaction and sets `app.user_id` so row-level security applies.
+- The session lives in one `HttpOnly; Secure; SameSite=Strict` cookie. No token is ever returned in a response body.
+- Import `z` from `src/lib/zod.ts`, not from `zod`, so `.openapi()` is available and the docs stay generated from the same schemas.
+
+## Running on Workers
+
+Two things the runtime forces, both worth knowing before you add code:
+
+- **No I/O or randomness in global scope.** `createApp()` runs at module load, so anything needing a binding is built on the first request instead — see `configured()` in [src/app.ts](src/app.ts).
+- **A database client cannot be shared between requests.** Workers refuses I/O started by another request, so `req.ctx.db()` opens one client per request and closes it with `waitUntil` afterwards. Hyperdrive keeps the pool warm, so this is cheap.
+
+`iconv-lite` is aliased to [src/shims/iconv-lite.ts](src/shims/iconv-lite.ts) in `wrangler.toml`. Importing Express 4 eagerly loads `body-parser` → `raw-body` → `iconv-lite`, which fails under the Workers CJS interop and stops the Worker from starting. The API parses JSON itself in [src/middleware/body.ts](src/middleware/body.ts), so body-parser is never on a live path.
 
 ## Secrets
 
@@ -124,5 +140,4 @@ wrangler secret put SESSION_COOKIE_SECRET --env staging
 wrangler secret put SMTP_PASSWORD --env staging
 ```
 
-The database connection string is never a Worker secret — it lives only in the
-Hyperdrive config.
+The database connection string is never a Worker secret — it lives only in the Hyperdrive config.

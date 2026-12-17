@@ -34,7 +34,7 @@ PBKDF2_ITERATIONS = "100000"
 [[hyperdrive]]
 binding = "HYPERDRIVE"
 # `wrangler hyperdrive create salary-tracking-dev --connection-string="..."`
-id = "REPLACE_WITH_DEV_HYPERDRIVE_ID"
+id = "00000000000000000000000000000000"
 
 # Workers Rate Limiting. `namespace_id` is any number unique within this Worker;
 # it is not an account-level resource and needs no dashboard setup.
@@ -76,7 +76,7 @@ PBKDF2_ITERATIONS = "100000"
 
 [[env.staging.hyperdrive]]
 binding = "HYPERDRIVE"
-id = "REPLACE_WITH_DEV_HYPERDRIVE_ID"
+id = "00000000000000000000000000000000"
 
 [[env.staging.unsafe.bindings]]
 name = "RATE_LIMITER"
@@ -135,3 +135,15 @@ head_sampling_rate = 1
 
 [env.production.triggers]
 crons = ["15 0 * * *"]
+
+# -----------------------------------------------------------------------------
+# Module aliases
+# -----------------------------------------------------------------------------
+# Importing Express 4 reads `bodyParser.json`, which eagerly loads
+# `raw-body` -> `iconv-lite`. `iconv-lite` does `require("./streams")(stream)`,
+# which the Workers CJS interop turns into a non-function call, and the Worker
+# fails to start. The API parses JSON itself (src/middleware/body.ts), so
+# body-parser is never on a live path and the stub is never called.
+# This is the mitigation for the first risk in PLAN section 12.
+[alias]
+"iconv-lite" = "./src/shims/iconv-lite.ts"
