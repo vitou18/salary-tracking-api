@@ -1,12 +1,17 @@
 #:schema node_modules/wrangler/config-schema.json
 name = "salary-tracking-api"
 main = "src/worker.ts"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-08-22"
 compatibility_flags = ["nodejs_compat"]
 
 # `nodejs_compat` gives us node:http, node:crypto and TCP sockets, which
 # Express, PBKDF2 (WebCrypto) and Nodemailer all need. `httpServerHandler`
 # from `cloudflare:node` needs a compatibility date of 2025-09-01 or later.
+#
+# The date is held at 2026-08-22 because that is the newest the workerd bundled
+# with @cloudflare/vitest-pool-workers accepts. Raising it past that makes the
+# whole test suite fail to start, and tests matching production matters more
+# than a newer feature gate. Raise both together.
 
 workers_dev = true
 send_metrics = false

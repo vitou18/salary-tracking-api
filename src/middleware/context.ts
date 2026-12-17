@@ -2,11 +2,11 @@ import type { NextFunction, Request, Response } from 'express';
 import { env as workerEnv } from 'cloudflare:workers';
 import { getEnv, type AppEnv, type Bindings } from '../config/env';
 import { createLogger, type Logger } from '../lib/logger';
-import { closeClient, createClient, type Sql } from '../lib/db';
+import { withConnection, type Sql } from '../lib/db';
 
 /**
  * Per-request context: the validated env, a logger already carrying the request
- * id, and a lazily opened database client.
+ * id, and a scoped way to reach the database.
  *
  * Express runs inside the Worker through `httpServerHandler`, so the bindings
  * come from `cloudflare:workers` rather than being threaded through from
@@ -17,8 +17,11 @@ export interface RequestContext {
   env: AppEnv;
   bindings: Bindings;
   log: Logger;
-  /** Opens the client on first use; nothing is opened for a cached 304. */
-  db(): Sql;
+  /**
+   * Opens a Postgres client, runs `fn`, and closes it before returning.
+   * Nothing is opened for a request that never asks for the database.
+   */
+  withDb<T>(fn: (sql: Sql) => Promise<T>): Promise<T>;
   /** Set by the auth middleware once the session is known. */
   userId?: string;
 }
@@ -48,8 +51,8 @@ export function getBindings(): Bindings {
 }
 
 /**
- * Reuses a `cf-ray`-style id when the edge supplied one, so a line in Workers
- * Logs can be matched to a line in Cloudflare's own logs. Otherwise makes one.
+ * Reuses a `cf-ray` id when the edge supplied one, so a line in Workers Logs
+ * can be matched to a line in Cloudflare's own logs. Otherwise makes one.
  */
 function resolveRequestId(req: Request): string {
   const supplied = req.header('cf-ray') ?? req.header('x-request-id');
@@ -62,8 +65,6 @@ export function contextMiddleware(req: Request, res: Response, next: NextFunctio
   const env = getEnv(bindings);
   const requestId = resolveRequestId(req);
 
-  let sql: Sql | undefined;
-
   req.ctx = {
     requestId,
     env,
@@ -73,7 +74,7 @@ export function contextMiddleware(req: Request, res: Response, next: NextFunctio
       method: req.method,
       path: req.path,
     }),
-    db: () => (sql ??= createClient(bindings.HYPERDRIVE.connectionString)),
+    withDb: (fn) => withConnection(bindings.HYPERDRIVE.connectionString, fn),
   };
 
   // Let the UI and support quote one id back to us.
@@ -82,8 +83,6 @@ export function contextMiddleware(req: Request, res: Response, next: NextFunctio
   const startedAt = Date.now();
 
   res.on('close', () => {
-    if (sql) closeClient(sql);
-
     req.ctx.log.info('request', {
       status: res.statusCode,
       durationMs: Date.now() - startedAt,

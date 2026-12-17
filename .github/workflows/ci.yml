@@ -1,0 +1,85 @@
+name: CI
+
+# PLAN 0.4: lint, type check and tests on every merge request, and on the two
+# long-lived branches so `develop` and `main` are never left broken.
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+        # postinstall runs `wrangler types`, which writes the generated
+        # worker-configuration.d.ts that typecheck needs.
+
+      - name: Format
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Test
+        # Runs inside the Workers runtime via @cloudflare/vitest-pool-workers.
+        # Tests that need real tables read TEST_DATABASE_URL; without it they
+        # skip, so CI needs no database.
+        run: pnpm test
+
+      - name: Build API docs
+        # Proves the OpenAPI spec still generates from the Zod schemas. PLAN
+        # section 11 makes the spec part of "a slice is done", so a schema that
+        # cannot be turned into a spec fails here rather than at handoff.
+        run: pnpm docs:openapi
+
+      - name: Upload API docs
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-docs
+          path: docs/site
+          retention-days: 14
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Audit dependencies
+        # PLAN M11 asks for `pnpm audit`. It runs on every build rather than
+        # only at release so a new advisory is noticed while there is still time
+        # to act on it. Advisories appear without anything in the repo changing,
+        # so this reports but does not block.
+        run: pnpm audit --audit-level moderate
+        continue-on-error: true

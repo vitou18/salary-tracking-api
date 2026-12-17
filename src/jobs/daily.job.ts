@@ -1,6 +1,6 @@
 import { getBindings } from '../middleware/context';
 import { getEnv } from '../config/env';
-import { closeClient, createClient, ping } from '../lib/db';
+import { ping, withConnection } from '../lib/db';
 import { createLogger } from '../lib/logger';
 import { describeError } from '../lib/errors';
 
@@ -20,16 +20,14 @@ export async function runDailyJobs(scheduledTime: number): Promise<void> {
     scheduledAt: new Date(scheduledTime).toISOString(),
   });
 
-  const sql = createClient(bindings.HYPERDRIVE.connectionString);
-
   try {
-    // Keeps the free Supabase project from pausing after a week idle
-    // (PLAN section 12).
-    await ping(sql);
+    await withConnection(bindings.HYPERDRIVE.connectionString, async (sql) => {
+      // Keeps the free Supabase project from pausing after a week idle
+      // (PLAN section 12).
+      await ping(sql);
+    });
     log.info('daily job finished');
   } catch (error) {
     log.error('daily job failed', { error: describeError(error) });
-  } finally {
-    closeClient(sql);
   }
 }

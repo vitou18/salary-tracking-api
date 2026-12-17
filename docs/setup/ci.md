@@ -1,0 +1,75 @@
+# CI/CD (PLAN phase 0.4)
+
+Two GitHub Actions workflows:
+
+| Workflow                                           | Runs on                                                        | What it does                                                                    |
+| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [`ci.yml`](../../.github/workflows/ci.yml)         | every pull request, and pushes to `main` and `develop`         | format check, lint, type check, tests, builds the OpenAPI docs, `pnpm audit`    |
+| [`deploy.yml`](../../.github/workflows/deploy.yml) | pushes to `develop` → staging, `main` → production; or by hand | the same gates, then migrations, then `wrangler deploy`, then a `/health` check |
+
+Migrations run **before** the deploy, so new code never meets an old schema.
+The `/health` check afterwards fails the run if the Worker cannot reach Postgres
+through Hyperdrive — the gate for milestone 1 in PLAN section 10.
+
+---
+
+## One-time GitHub setup
+
+### Branches
+
+- `main` — production. Protect it: require a pull request, require the `verify`
+  check, no direct pushes.
+- `develop` — staging. Same, less strict if you prefer.
+
+### Environments
+
+Settings → Environments. Create **`staging`** and **`production`**. Keeping them
+separate is what stops a production secret being used on staging, and it lets
+production require a manual approval (add yourself under _Required reviewers_).
+
+Per environment:
+
+| Kind     | Name                    | Value                                                                                                                                              |
+| -------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Secret   | `DATABASE_URL`          | The **owner** connection for that environment's Supabase project. Migrations create tables, grants and RLS policies, which `salary_app` cannot do. |
+| Secret   | `CLOUDFLARE_API_TOKEN`  | See below.                                                                                                                                         |
+| Secret   | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard → Workers & Pages → Account ID.                                                                                               |
+| Variable | `HEALTH_URL`            | e.g. `https://salary-tracking-api-staging.<subdomain>.workers.dev/health`. Left unset, the post-deploy check warns and passes.                     |
+| Variable | `DOCS_SERVER_URL`       | The API base URL written into `openapi.json`, e.g. `https://staging.salary-tracking.example/api/v1`.                                               |
+
+### Cloudflare API token
+
+My Profile → API Tokens → Create Token → _Edit Cloudflare Workers_, then narrow
+it to this account. It needs:
+
+- Account → Workers Scripts → Edit
+- Account → Workers KV Storage → Edit (Wrangler reads it during deploy)
+- Account → Cloudflare Pages → Edit (only for the docs site)
+- Zone → Workers Routes → Edit (only if production serves on your own domain)
+
+The token is not scoped per environment, so the same value goes in both. Rotate
+it if it ever appears in a log.
+
+### Worker secrets are not GitHub secrets
+
+`SESSION_COOKIE_SECRET` and `SMTP_PASSWORD` are set once per environment with
+`wrangler secret put` and are **not** in GitHub. `wrangler deploy` leaves
+existing secrets alone. See
+[infrastructure.md](infrastructure.md) section 5.
+
+The database connection string is never a Worker secret either — it lives only
+in the Hyperdrive config.
+
+---
+
+## What CI does not do yet
+
+- **No database in CI.** Tests that need real tables read `TEST_DATABASE_URL`
+  and skip without it, so pull requests from forks need no credentials. Once M1
+  lands, point it at a scratch database to run the row-level security tests
+  (PLAN 1.2) on every pull request.
+- **Nightly `pg_dump`** of production (PLAN M11) is not written yet; it belongs
+  in its own scheduled workflow, with a restore that is actually tested.
+- `pnpm audit` reports but does not block. A new advisory can appear without
+  anything in the repo changing, and a red build nobody can fix teaches people
+  to ignore red builds.

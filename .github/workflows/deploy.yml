@@ -1,0 +1,119 @@
+name: Deploy
+
+# PLAN 0.4: migrations are applied before the Worker that depends on them goes
+# out, staging from `develop` and production from `main`.
+#
+# Each environment is a GitHub Environment, so production can require a manual
+# approval (Settings -> Environments -> production -> required reviewers) and
+# the two sets of secrets cannot be confused with each other.
+on:
+  push:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Which environment to deploy
+        required: true
+        type: choice
+        options: [staging, production]
+
+concurrency:
+  # Never let two deploys of one environment interleave: a half-applied
+  # migration next to the old Worker is the worst state to be in.
+  group: deploy-${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    environment:
+      name: ${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}
+
+    env:
+      TARGET: ${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The same gates as CI. A deploy must never be the first place a failure
+      # is noticed.
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+      - name: Apply database migrations
+        # DATABASE_URL is the OWNER connection for this environment: migrations
+        # create tables, grants and RLS policies, which salary_app may not do.
+        # Runs before the deploy, so the new code never meets an old schema.
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: pnpm db:migrate
+
+      - name: Deploy Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --env ${{ env.TARGET }}
+
+      - name: Check the deploy is live
+        # Fails the run if the Worker cannot reach Postgres through Hyperdrive,
+        # which is the gate for milestone 1 in PLAN section 10.
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
+        run: |
+          if [ -z "$HEALTH_URL" ]; then
+            echo "::warning::HEALTH_URL is not set for $TARGET; skipping the check."
+            exit 0
+          fi
+          for attempt in 1 2 3 4 5; do
+            body=$(curl -fsS --max-time 20 "$HEALTH_URL") && break
+            echo "attempt $attempt failed; retrying in 10s"
+            sleep 10
+          done
+          echo "$body"
+          echo "$body" | grep -q '"database":"ok"'
+
+  docs:
+    # The docs pack the UI team builds against (PLAN section 8). Only published
+    # for staging, which is where the plan says Swagger UI lives.
+    needs: deploy
+    if: ${{ (inputs.environment || (github.ref_name == 'main' && 'production' || 'staging')) == 'staging' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the docs site
+        env:
+          DOCS_SERVER_URL: ${{ vars.DOCS_SERVER_URL }}
+        run: pnpm docs:openapi
+
+      - name: Publish to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy docs/site --project-name=salary-tracking-api-docs
