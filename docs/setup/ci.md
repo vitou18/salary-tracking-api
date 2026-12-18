@@ -63,6 +63,33 @@ in the Hyperdrive config.
 
 ---
 
+## The docs pack
+
+`pnpm docs:pack` builds both halves of what PLAN section 8 calls the docs
+pack, from the same sources the repository already holds:
+
+| Command             | Builds                                                                     | From                             |
+| ------------------- | -------------------------------------------------------------------------- | -------------------------------- |
+| `pnpm docs:openapi` | `docs/site/` — `openapi.json`, Swagger UI, Redoc                           | the Zod schemas                  |
+| `pnpm docs:guide`   | `docs/dist/` — one combined Markdown file, and Word if Pandoc is installed | the eight `docs/api/*.md` guides |
+
+Nothing in either is written by hand, so neither can drift from the code or
+from the guides the UI team reads. Both outputs are git-ignored.
+
+**CI** runs both on every pull request. The spec build proves the schemas can
+still produce a spec; the guide build joins the eight guides and fails if any
+cross-reference between them no longer resolves, or if a code fence was left
+open — the two ways joining files goes wrong without anyone noticing until it
+is in somebody’s inbox.
+
+**Pandoc is installed only in the deploy job**, which is where the `.docx` is
+produced and uploaded as an artifact (90 days). It is a tool, never a
+dependency: nothing imports it and nothing ships it. On a machine without it,
+`pnpm docs:guide` still writes the Markdown and prints the exact command to
+finish the job.
+
+---
+
 ## Two test suites, and why
 
 CI and the deploy workflow both run `pnpm test` and then `pnpm test:release`.

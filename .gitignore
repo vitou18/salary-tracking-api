@@ -20,6 +20,7 @@ wrangler.toml.local
 
 # generated docs
 docs/*.docx
+docs/dist/
 
 # test / coverage
 coverage/

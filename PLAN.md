@@ -339,10 +339,10 @@ A **phase** has one clear result. A **slice** is one task of about half a day to
 ### M11 — Hardening and release
 
 - [x] OWASP Top 10 review, `pnpm audit`, secrets scan, CORS and headers check — `docs/setup/security-review.md`
-- [ ] Nightly `pg_dump` of prod from CI, using the direct connection string (or Supabase backups on a paid plan), and a tested restore
+- [~] ~~Nightly `pg_dump` of prod from CI, using the direct connection string (or Supabase backups on a paid plan), and a tested restore~~ — **dropped from v1** (decided 2026-12-18). There is no backup of production and no tested restore: if the Supabase project is lost, the data is lost. Supabase’s own backups on a paid plan are the cheapest way back in if that changes.
 - [x] Daily job also deletes expired sessions and reset tokens
 - [x] Monitoring: Workers Logs and analytics, health check on `/health` — `docs/setup/monitoring.md`. Cloudflare’s own Health Checks need a custom domain the account does not have yet; a scheduled GitHub probe stands in and is kept afterwards
-- [ ] Full API docs pack v1.0 (Swagger, Word guide, changelog)
+- [x] Full API docs pack v1.0 (Swagger, Word guide, changelog) — `pnpm docs:pack`; Swagger and Redoc from the Zod schemas, the Word guide joined from the eight module guides by `scripts/build-guide.mjs`, and `CHANGELOG.md` cut at 1.0.0
 
 *(M3, the UI component library, belongs to the UI plan.)*
 

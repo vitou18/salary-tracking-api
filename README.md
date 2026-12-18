@@ -115,7 +115,9 @@ running anything, so use the one above.
 | `pnpm db:generate`                         | Generate a SQL migration from the Drizzle schema            |
 | `pnpm db:migrate`                          | Apply pending migrations                                    |
 | `pnpm db:seed`                             | Seed dev data                                               |
-| `pnpm docs:openapi`                        | Write `docs/openapi.json` from the Zod schemas              |
+| `pnpm docs:openapi`                        | Build the Swagger/Redoc site from the Zod schemas           |
+| `pnpm docs:guide`                          | Join the module guides into one Markdown + Word document    |
+| `pnpm docs:pack`                           | Both — the v1.0 docs pack                                   |
 | `pnpm deploy:staging` / `pnpm deploy:prod` | `wrangler deploy`                                           |
 
 ## Layout

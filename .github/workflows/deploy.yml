@@ -110,10 +110,23 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Build the docs site
+      - name: Install Pandoc
+        # A tool, never a dependency: it converts the combined Markdown to
+        # Word and is not shipped or imported. See scripts/build-guide.mjs.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pandoc
+
+      - name: Build the docs pack
         env:
           DOCS_SERVER_URL: ${{ vars.DOCS_SERVER_URL }}
-        run: pnpm docs:openapi
+        run: pnpm docs:pack
+
+      - name: Upload the Word guide
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-guide-docx
+          path: docs/dist/*.docx
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Publish to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

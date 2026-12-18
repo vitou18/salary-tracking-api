@@ -8,6 +8,79 @@ but not yet deployed to production.
 
 ## Unreleased
 
+Nothing yet.
+
+## 1.0.0 — 2026-12-18
+
+The first release: **40 operations across 26 paths**, every one of them in
+`openapi.json` with request, response and error examples. PLAN M0 to M11.
+
+Cut on `main`. It is **not deployed to production** — there is no production
+environment yet, and the account work it needs (the prod Supabase project, the
+Hyperdrive configs, the Worker route, SMTP) is still open. The version is fixed
+now so the UI team has something stable to build against.
+
+The entries below this summary are the running record of how it got here,
+newest first. If you are starting now, read [docs/api/auth.md](docs/api/auth.md)
+first — its two rules and its error-code table apply to every other module.
+
+### What there is
+
+| Module                   | Operations | Guide                                     |
+| ------------------------ | ---------- | ----------------------------------------- |
+| Auth and accounts        | 7          | [auth.md](docs/api/auth.md)               |
+| Income                   | 7          | [income.md](docs/api/income.md)           |
+| Categories               | 5          | [categories.md](docs/api/categories.md)   |
+| Spending                 | 10         | [expenses.md](docs/api/expenses.md)       |
+| Dashboard                | 1          | [dashboard.md](docs/api/dashboard.md)     |
+| Reports                  | 3          | [reports.md](docs/api/reports.md)         |
+| Alerts                   | 3          | [alerts.md](docs/api/alerts.md)           |
+| Profile and app settings | 3          | [profile.md](docs/api/profile.md)         |
+| Health                   | 1          | outside `/api/v1`, outside the rate limit |
+
+### The four rules that apply everywhere
+
+Each is covered in the module guides, gathered here because they are what a
+new client gets wrong first.
+
+1. **Send `credentials: 'include'` on every request**, or the cookie never
+   leaves the browser and everything is a 401.
+2. **Send `X-Requested-With: salary-tracking` on every write**, or the answer
+   is 403 `CSRF_FAILED` before the body is read.
+3. **Money is a string with a currency** — `"1500.00"`, never `1500.0`. USD and
+   KHR are reported side by side and never converted; there is no exchange rate
+   anywhere in this API.
+4. **"Today" and "this month" are the user's timezone**, worked out per request.
+   Changing `timezone` in the profile re-buckets the whole history without
+   editing a stored row.
+
+### What is deliberately not here
+
+So nobody builds a screen for it and finds out late.
+
+- **No currency conversion**, by design (PLAN section 2).
+- **No account deletion.** PLAN's scope table mentions it in neither column, so
+  it is unspecified rather than refused. Worth deciding before anyone needs it.
+- **No changing your email address.** Registration sets it and nothing moves it.
+- **No backups of production**, decided 2026-12-18. If the Supabase project is
+  lost, the data is lost.
+- **No alerting beyond a failed workflow email** — see
+  [docs/setup/monitoring.md](docs/setup/monitoring.md), which also lists what is
+  not watched.
+
+### Known before release
+
+- A password-reset email has never actually been delivered; Nodemailer is only
+  known to open a socket from the Workers runtime.
+- PBKDF2's cost has not been re-measured on the edge; 20,000 iterations comes
+  from a local measurement
+  ([docs/setup/runtime-measurements.md](docs/setup/runtime-measurements.md)).
+- A daily cron that silently stops firing would not be noticed — nothing watches
+  for the absence of its log line.
+
+The security review that produced that list is
+[docs/setup/security-review.md](docs/setup/security-review.md).
+
 ### Added — Profile and app settings (`/api/v1/me`)
 
 PLAN M10. Guide: [docs/api/profile.md](docs/api/profile.md). Test calls:

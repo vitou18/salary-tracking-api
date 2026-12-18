@@ -62,6 +62,13 @@ jobs:
         # cannot be turned into a spec fails here rather than at handoff.
         run: pnpm docs:openapi
 
+      - name: Build the combined guide
+        # Joins the eight module guides and checks every cross-reference
+        # between them still resolves. Pandoc is not installed here on purpose:
+        # the .docx is built at deploy time, and what this step is for is
+        # catching a renamed heading that would ship as a dead link.
+        run: pnpm docs:guide
+
       - name: Upload API docs
         uses: actions/upload-artifact@v4
         with:
