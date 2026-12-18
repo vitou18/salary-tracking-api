@@ -16,6 +16,14 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 send_metrics = false
 
+# PLAN M11: Workers Logs. `enabled` is what sends console output and the
+# per-request invocation log to Cloudflare, where `wrangler tail` and the
+# dashboard's Logs tab read them; request counts, CPU time and error rate are
+# collected whatever this says. Sampling is 1 (keep everything) because this
+# API serves one household -- there is no volume to sample away, and a figure
+# that has been sampled is the wrong thing to debug a single bad request with.
+# Repeated per environment because wrangler does not inherit these into
+# `[env.*]`. See docs/setup/monitoring.md.
 [observability]
 enabled = true
 head_sampling_rate = 1
@@ -108,6 +116,9 @@ simple = { limit = 10, period = 60 }
 enabled = true
 head_sampling_rate = 1
 
+[env.staging.observability.logs]
+invocation_logs = true
+
 [env.staging.triggers]
 crons = ["15 0 * * *"]
 
@@ -118,7 +129,16 @@ crons = ["15 0 * * *"]
 [env.production]
 name = "salary-tracking-api"
 workers_dev = false
-# routes = [{ pattern = "salary-tracking.example/api/*", zone_name = "salary-tracking.example" }]
+# Two patterns, not one. `/health` is mounted at the root of the app, not
+# under `/api/v1` -- deliberately, so a monitor and Cloudflare's own health
+# check reach it without a version in the path and without the rate limiter.
+# A single `/api/*` route would therefore never send `/health` to this Worker,
+# and every health check would quietly measure whatever else answers on that
+# hostname. See docs/setup/monitoring.md.
+# routes = [
+#   { pattern = "salary-tracking.example/api/*", zone_name = "salary-tracking.example" },
+#   { pattern = "salary-tracking.example/health", zone_name = "salary-tracking.example" },
+# ]
 
 [env.production.vars]
 ENVIRONMENT = "production"
@@ -146,6 +166,9 @@ simple = { limit = 10, period = 60 }
 [env.production.observability]
 enabled = true
 head_sampling_rate = 1
+
+[env.production.observability.logs]
+invocation_logs = true
 
 [env.production.triggers]
 crons = ["15 0 * * *"]

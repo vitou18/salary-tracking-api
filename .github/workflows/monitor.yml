@@ -1,0 +1,95 @@
+name: Monitor
+
+# PLAN M11: a health check on `/health`.
+#
+# Cloudflare's own Health Checks are a zone-level feature: they need a custom
+# domain on the account, and production still has its `routes` line commented
+# out in wrangler.toml. Until that exists there is nothing for them to point at,
+# and on `workers.dev` there is no zone at all.
+#
+# So the probe lives here. It costs nothing, it works today, and it keeps
+# working after a domain is added -- at which point Cloudflare's check becomes a
+# second opinion from outside GitHub rather than a replacement. See
+# docs/setup/monitoring.md.
+#
+# A failed run emails whoever owns the repository, which is the alerting. There
+# is no paid notification product in the loop.
+
+on:
+  schedule:
+    # Every 15 minutes. GitHub queues scheduled runs and can delay them under
+    # load, so treat this as "about every 15 minutes", not a guarantee.
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: monitor
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    # Deliberately NOT a GitHub Environment, even though deploy.yml reads
+    # `vars.HEALTH_URL` from one. Production may require a reviewer, and a
+    # scheduled job that waits for approval every 15 minutes would be worse than
+    # no monitor. These are repository variables instead.
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: staging
+            url_var: HEALTH_URL_STAGING
+          - name: production
+            url_var: HEALTH_URL_PRODUCTION
+
+    steps:
+      - name: Probe ${{ matrix.target.name }}
+        env:
+          HEALTH_URL: ${{ vars[matrix.target.url_var] }}
+          TARGET: ${{ matrix.target.name }}
+        run: |
+          set -u
+
+          if [ -z "${HEALTH_URL}" ]; then
+            echo "::notice::${{ matrix.target.url_var }} is not set; nothing to probe for $TARGET."
+            exit 0
+          fi
+
+          # Three tries before calling it down. One timeout is a blip; three in
+          # a row over ~40 seconds is an outage worth an email. A monitor that
+          # cries wolf gets muted, and a muted monitor is worse than none.
+          attempt=1
+          while [ "$attempt" -le 3 ]; do
+            # Emptied first. Without this a failed curl leaves the previous
+            # attempt's body in place, and the failure report then quotes a
+            # healthy response while the service is down -- which is exactly
+            # the moment to not mislead whoever is reading it.
+            : > response.json
+
+            code=$(curl -s -o response.json -w '%{http_code}' --max-time 20 "$HEALTH_URL") || code="000"
+            echo "attempt $attempt: HTTP $code"
+            if [ -s response.json ]; then cat response.json; echo; else echo "(no body)"; fi
+
+            if [ "$code" = "200" ] && grep -q '"database":"ok"' response.json; then
+              echo "$TARGET is healthy."
+              exit 0
+            fi
+
+            attempt=$((attempt + 1))
+            [ "$attempt" -le 3 ] && sleep 15
+          done
+
+          echo "::error::$TARGET failed its health check three times."
+          echo "Last status: $code (000 means curl could not get an answer at all)"
+          echo "Last body:"
+          if [ -s response.json ]; then cat response.json; echo; else echo "(no body)"; fi
+
+          # 503 with database:error means the Worker is up and Postgres is not
+          # -- check Supabase first, then the Hyperdrive config. Anything else,
+          # including 000, means the Worker itself did not answer.
+          exit 1

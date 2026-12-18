@@ -1,11 +1,12 @@
 # CI/CD (PLAN phase 0.4)
 
-Two GitHub Actions workflows:
+Three GitHub Actions workflows:
 
-| Workflow                                           | Runs on                                                        | What it does                                                                               |
-| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| [`ci.yml`](../../.github/workflows/ci.yml)         | every pull request, and pushes to `main` and `develop`         | format check, lint, type check, tests (both suites), builds the OpenAPI docs, `pnpm audit` |
-| [`deploy.yml`](../../.github/workflows/deploy.yml) | pushes to `develop` → staging, `main` → production; or by hand | the same gates, then migrations, then `wrangler deploy`, then a `/health` check            |
+| Workflow                                             | Runs on                                                        | What it does                                                                                              |
+| ---------------------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| [`ci.yml`](../../.github/workflows/ci.yml)           | every pull request, and pushes to `main` and `develop`         | format check, lint, type check, tests (both suites), builds the OpenAPI docs, `pnpm audit`                |
+| [`deploy.yml`](../../.github/workflows/deploy.yml)   | pushes to `develop` → staging, `main` → production; or by hand | the same gates, then migrations, then `wrangler deploy`, then a `/health` check                           |
+| [`monitor.yml`](../../.github/workflows/monitor.yml) | every 15 minutes                                               | probes `/health` on staging and production; a failed run is the alert. See [monitoring.md](monitoring.md) |
 
 Migrations run **before** the deploy, so new code never meets an old schema.
 The `/health` check afterwards fails the run if the Worker cannot reach Postgres

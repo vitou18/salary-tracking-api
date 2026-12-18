@@ -139,7 +139,7 @@ scripts/     dev launcher and other tooling
 tests/       integration tests, one file per module
 docs/
   api/         one guide per module for the UI team, plus .http test calls
-  setup/       infrastructure, CI and runtime measurements
+  setup/       infrastructure, CI, monitoring, the security review, runtime measurements
   site/        generated openapi.json, Swagger UI and Redoc (not in git)
 ```
 
@@ -159,6 +159,18 @@ Client, and [CHANGELOG.md](CHANGELOG.md) records what changed.
 | Reports           | [docs/api/reports.md](docs/api/reports.md)       | [docs/api/reports.http](docs/api/reports.http)       |
 | Alerts            | [docs/api/alerts.md](docs/api/alerts.md)         | [docs/api/alerts.http](docs/api/alerts.http)         |
 | Profile           | [docs/api/profile.md](docs/api/profile.md)       | [docs/api/profile.http](docs/api/profile.http)       |
+
+### Running it
+
+| Guide                                                                    | What it covers                                                                      |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| [docs/setup/infrastructure.md](docs/setup/infrastructure.md)             | The `salary_app` role, Hyperdrive and the mail domain, per environment              |
+| [docs/setup/ci.md](docs/setup/ci.md)                                     | The three workflows and what gates a deploy                                         |
+| [docs/setup/monitoring.md](docs/setup/monitoring.md)                     | Workers Logs, the dashboard metrics, the `/health` probe, and what is _not_ watched |
+| [docs/setup/security-review.md](docs/setup/security-review.md)           | The v1.0 OWASP review, `pnpm audit`, secrets scan, and the findings                 |
+| [docs/setup/runtime-measurements.md](docs/setup/runtime-measurements.md) | What PBKDF2 and SMTP actually cost on the Workers runtime                           |
+
+### Module layout
 
 - **routes** — URL and middleware only
 - **controller** — reads the request, calls the service, sends the response

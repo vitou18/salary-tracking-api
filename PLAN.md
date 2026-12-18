@@ -341,7 +341,7 @@ A **phase** has one clear result. A **slice** is one task of about half a day to
 - [x] OWASP Top 10 review, `pnpm audit`, secrets scan, CORS and headers check — `docs/setup/security-review.md`
 - [ ] Nightly `pg_dump` of prod from CI, using the direct connection string (or Supabase backups on a paid plan), and a tested restore
 - [x] Daily job also deletes expired sessions and reset tokens
-- [ ] Monitoring: Workers Logs and analytics, Cloudflare health check on `/health`
+- [x] Monitoring: Workers Logs and analytics, health check on `/health` — `docs/setup/monitoring.md`. Cloudflare’s own Health Checks need a custom domain the account does not have yet; a scheduled GitHub probe stands in and is kept afterwards
 - [ ] Full API docs pack v1.0 (Swagger, Word guide, changelog)
 
 *(M3, the UI component library, belongs to the UI plan.)*
