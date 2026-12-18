@@ -152,17 +152,24 @@ is no paid notification product in the loop.
 **To switch it on**, set two repository variables (Settings → Secrets and
 variables → Actions → Variables):
 
-| Variable                | Example                                                            |
-| ----------------------- | ------------------------------------------------------------------ |
-| `HEALTH_URL_STAGING`    | `https://salary-tracking-api-staging.<account>.workers.dev/health` |
-| `HEALTH_URL_PRODUCTION` | `https://salary-tracking.example/health`                           |
+| Variable                | Example                                                                  |
+| ----------------------- | ------------------------------------------------------------------------ |
+| `HEALTH_URL_STAGING`    | `https://salary-tracking-api-staging.mengvuthvitou18.workers.dev/health` |
+| `HEALTH_URL_PRODUCTION` | `https://salary-tracking.api.vitou.site/health`                          |
 
-`/health` is at the **root**, not under `/api/v1`. That is deliberate — no
-version in the path a monitor has to track, and outside the rate limiter — but
-it means a production Workers route of `salary-tracking.example/api/*` alone
-would never send `/health` to this Worker, and every check would quietly be
-measuring whatever else answers on that hostname. `wrangler.toml` carries both
-patterns in the commented `routes` line for that reason.
+`/health` is at the **root**, not under `/api/v1`: no version in the path for
+a monitor to track, and outside the rate limiter.
+
+**Point it at the API host, never at the UI host.** That is not hypothetical
+here. `https://salary-tracking.vitou.site/health` — the UI's address — answers
+**200 with the single-page app's `index.html`**, because that is what an SPA
+does with a path it does not recognise. A monitor aimed there would be
+permanently, cheerfully green while the API was entirely down. It is the exact
+failure this section exists to prevent, already set up and waiting on this
+domain.
+
+Production avoids the question by giving the API a hostname of its own, so the
+whole host reaches the Worker and there is no path matching to get wrong.
 
 Either one left unset is skipped with a notice rather than failing, so the
 workflow is harmless before anything is deployed.

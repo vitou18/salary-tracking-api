@@ -14,18 +14,47 @@ Work through it twice: once for **dev** (also used by staging) and once for
 
 Last deployed 2026-12-18.
 
-| Piece             | Staging                                                                     | Production    |
-| ----------------- | --------------------------------------------------------------------------- | ------------- |
-| Supabase project  | `bovwgzmhylxzhvwbxyfd`, `ap-southeast-1`                                    | — not created |
-| Hyperdrive config | `c99e7904e4824e2d8763cc63de5dfa02` (`salary-tracking-staging`, caching off) | —             |
-| Worker            | `salary-tracking-api-staging`                                               | — not created |
-| URL               | https://salary-tracking-api-staging.mengvuthvitou18.workers.dev             | — no domain   |
-| Secrets set       | `SESSION_COOKIE_SECRET`, `PASSWORD_PEPPER`                                  | —             |
-| Cron              | `15 0 * * *` registered                                                     | —             |
-| SMTP              | not configured; reset links are logged, not sent                            | —             |
+| Piece             | Staging                                                         | Production                                                                              |
+| ----------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Supabase project  | `bovwgzmhylxzhvwbxyfd`, `ap-southeast-1`                        | **the same one**                                                                        |
+| Hyperdrive config | `c99e7904e4824e2d8763cc63de5dfa02` (`salary-tracking-staging`)  | `2278cf1fba2d428ea99b1a7d278d3713` (`salary-tracking-production`) — caching off on both |
+| Worker            | `salary-tracking-api-staging`                                   | `salary-tracking-api`                                                                   |
+| URL               | https://salary-tracking-api-staging.mengvuthvitou18.workers.dev | https://salary-tracking.api.vitou.site (custom domain)                                  |
+| UI it serves      | —                                                               | https://salary-tracking.vitou.site                                                      |
+| Secrets set       | `SESSION_COOKIE_SECRET`, `PASSWORD_PEPPER`                      | the same two, same pepper                                                               |
+| Cron              | `15 0 * * *`                                                    | `15 0 * * *` — **both fire against the one database**                                   |
+| HSTS              | off (production-only by design)                                 | `max-age=31536000; includeSubDomains`                                                   |
+| SMTP              | not configured; reset links are logged, not sent                | the same                                                                                |
 
-**Staging and local development share one database**, which is what PLAN
-section 10 intends for the dev project. Two consequences worth knowing:
+### One database, three environments
+
+Production, staging and local development all point at the single Supabase
+project. That was the choice on 2026-12-18, so the data already in it — a real
+account and its spending — carried through to production rather than being left
+behind in a project nobody would open again.
+
+It is a real trade, so the consequences are listed rather than implied:
+
+- **`pnpm test` writes to the production database.** The suite registers
+  accounts, exercises them and deletes them again, against whatever
+  `TEST_DATABASE_URL` points at. It cleans up after itself and has not left a
+  row behind yet, but a run that dies halfway could. Point `TEST_DATABASE_URL`
+  at a scratch project before that matters.
+- **Two crons fire at 00:15 UTC**, one per Worker, against the same rows. Safe
+  by construction — `create_due_recurring_expenses` claims each repeat with an
+  UPDATE whose WHERE still requires `last_run_month` to be behind the current
+  month, so the second run inserts nothing — but safe by design, not by
+  accident. The design is in
+  `drizzle/migrations/0003_recurring_expenses_job.sql`.
+- **Anything done on staging shows up in production.** Staging is no longer the
+  place to try something destructive.
+
+Splitting them later is one new Supabase project, `pnpm db:provision` against
+it, and a new connection string on the `salary-tracking-production` Hyperdrive
+config. Nothing in the repository changes — which is why production has its own
+config rather than sharing staging's.
+
+Two further consequences of the shared database:
 
 - Staging uses the **same `PASSWORD_PEPPER` as `.dev.vars`**, and has to. The
   hashes already in that database were made with it; a different pepper would
@@ -36,10 +65,25 @@ section 10 intends for the dev project. Two consequences worth knowing:
   decides which cookies this deployment will accept, so a fresh one just means
   signing in again.
 
-`APP_ORIGIN` is still the placeholder `https://staging.salary-tracking.example`,
-so **no browser origin can call staging yet**. Bruno, curl and the `.http`
-files are unaffected — they send no `Origin`. Point it at the UI's real origin
-(and redeploy) when there is one.
+### Why the API is a subdomain of the UI's domain
+
+The session cookie is `SameSite=Strict`, and "same site" is decided by the
+registrable domain — `vitou.site` — not by the hostname. So a browser on
+`salary-tracking.vitou.site` will send the cookie to
+`salary-tracking.api.vitou.site`, and **would never have sent it to a
+`workers.dev` address**: every call would have been a 401 with nothing in the
+logs to explain why. That constraint decided the address.
+
+A different host is still a different _origin_, so CORS applies.
+`APP_ORIGIN=https://salary-tracking.vitou.site` is what makes the UI's
+credentialed requests legal, and it is the same list the CSRF origin check
+accepts. Verified live: a preflight from the UI origin returns the allow
+headers with credentials, one from any other origin returns none, and a write
+carrying a forged `Origin` is 403.
+
+Staging's `APP_ORIGIN` is still the placeholder, so **no browser can call
+staging** — Bruno, curl and the `.http` files are unaffected, as they send no
+`Origin`.
 
 Preview URLs are off for both environments; see the comment in
 `wrangler.toml` for why.
@@ -258,12 +302,12 @@ log in.
 
 ## Checklist
 
-- [~] dev Supabase project created in `ap-southeast-1`, owner password saved; **prod not created**
-- [~] `pnpm db:provision` run against dev, salary_app check passed; not run against prod
+- [~] one Supabase project in `ap-southeast-1`, owner password saved; serves all three environments, by choice
+- [x] `pnpm db:provision` run, salary_app check passed
 - [ ] `salary_app` password saved wherever the Hyperdrive config is recorded
-- [~] Hyperdrive config created for staging, id in `wrangler.toml`; production still `REPLACE_WITH_PROD_HYPERDRIVE_ID`
-- [~] `SESSION_COOKIE_SECRET` and `PASSWORD_PEPPER` set for staging; no `SMTP_PASSWORD`, nothing for production
+- [x] Hyperdrive config per environment, both ids in `wrangler.toml`
+- [~] `SESSION_COOKIE_SECRET` and `PASSWORD_PEPPER` set for staging and production; no `SMTP_PASSWORD` anywhere
 - [ ] `PASSWORD_PEPPER` backed up somewhere other than Cloudflare
 - [ ] SMTP mailbox working; SPF, DKIM and DMARC all pass
 - [x] staging Worker deployed, `/health` returns `database: "ok"`
-- [ ] production route `/api/*` bound to the Worker
+- [x] production reachable at `salary-tracking.api.vitou.site` (custom domain, whole host)

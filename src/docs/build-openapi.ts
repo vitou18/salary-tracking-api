@@ -19,7 +19,7 @@ const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const siteDir = join(repoRoot, 'docs', 'site');
 const assetsDir = join(siteDir, 'assets');
 
-const serverUrl = process.env.DOCS_SERVER_URL ?? 'https://salary-tracking.example/api/v1';
+const serverUrl = process.env.DOCS_SERVER_URL ?? 'https://salary-tracking.api.vitou.site/api/v1';
 
 const document = buildOpenApiDocument(serverUrl);
 

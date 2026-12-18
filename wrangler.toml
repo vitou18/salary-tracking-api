@@ -153,27 +153,41 @@ workers_dev = false
 # place to try a change, so this buys nothing here and keeps the attack
 # surface to one URL per environment.
 preview_urls = false
-# Two patterns, not one. `/health` is mounted at the root of the app, not
-# under `/api/v1` -- deliberately, so a monitor and Cloudflare's own health
-# check reach it without a version in the path and without the rate limiter.
-# A single `/api/*` route would therefore never send `/health` to this Worker,
-# and every health check would quietly measure whatever else answers on that
-# hostname. See docs/setup/monitoring.md.
-# routes = [
-#   { pattern = "salary-tracking.example/api/*", zone_name = "salary-tracking.example" },
-#   { pattern = "salary-tracking.example/health", zone_name = "salary-tracking.example" },
-# ]
+# The API has a hostname of its own, so the whole host reaches the Worker and
+# there is no path split to get wrong. `custom_domain` makes Cloudflare create
+# the DNS record and the route together.
+#
+# It is a subdomain of the UI's registrable domain on purpose. The session
+# cookie is `SameSite=Strict`, and "same site" is decided by the registrable
+# domain -- `vitou.site` -- not by the hostname. So the UI at
+# salary-tracking.vitou.site can hold a session against this API, where a
+# workers.dev address could never have: the browser would simply refuse to send
+# the cookie, and every call would be a 401 with nothing in the logs to explain
+# it.
+#
+# Different host still means different *origin*, so CORS applies: APP_ORIGIN
+# below is what makes the UI's credentialed requests legal.
+routes = [{ pattern = "salary-tracking.api.vitou.site", custom_domain = true }]
 
 [env.production.vars]
 ENVIRONMENT = "production"
-APP_ORIGIN = "https://salary-tracking.example"
-APP_BASE_URL = "https://salary-tracking.example"
+# The UI's origin, not the API's: this is the list CORS allows and the CSRF
+# origin check accepts.
+APP_ORIGIN = "https://salary-tracking.vitou.site"
+# Where password-reset links point, so they open the UI's reset page rather
+# than the API.
+APP_BASE_URL = "https://salary-tracking.vitou.site"
 LOG_LEVEL = "info"
 PBKDF2_ITERATIONS = "20000"
 
 [[env.production.hyperdrive]]
 binding = "HYPERDRIVE"
-id = "REPLACE_WITH_PROD_HYPERDRIVE_ID"
+# `wrangler hyperdrive create salary-tracking-production --connection-string="..." --caching-disabled`
+# Points at the same Supabase project as staging today -- there is only one.
+# Its own config rather than a shared one, so changing staging's target or
+# password cannot silently change production's; when the databases are split,
+# only this config's connection string changes and nothing here moves.
+id = "2278cf1fba2d428ea99b1a7d278d3713"
 
 [[env.production.unsafe.bindings]]
 name = "RATE_LIMITER"
