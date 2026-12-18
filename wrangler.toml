@@ -88,6 +88,13 @@ crons = ["15 0 * * *"]
 [env.staging]
 name = "salary-tracking-api-staging"
 workers_dev = true
+# Off. Preview URLs give every deployed version its own public address, each
+# running with the real bindings and secrets against the real database. A
+# security fix would then not remove the vulnerable version -- its preview URL
+# stays callable for as long as the version exists. Staging is already the
+# place to try a change, so this buys nothing here and keeps the attack
+# surface to one URL per environment.
+preview_urls = false
 
 [env.staging.vars]
 ENVIRONMENT = "staging"
@@ -98,7 +105,17 @@ PBKDF2_ITERATIONS = "20000"
 
 [[env.staging.hyperdrive]]
 binding = "HYPERDRIVE"
-id = "00000000000000000000000000000000"
+# `wrangler hyperdrive create salary-tracking-staging --connection-string="..." --caching-disabled`
+# Points at the dev Supabase project: staging and local development share one
+# database, which is the plan (PLAN section 10) and is why staging must use the
+# same PASSWORD_PEPPER -- the hashes already in that database were made with it.
+#
+# Caching is off. Hyperdrive would not cache the reads here anyway, because
+# every one of them runs inside a transaction (`withUser`), but leaving it on
+# would mean the one query that is not -- the `select 1` behind /health -- could
+# be answered without ever reaching Postgres, which is the opposite of what a
+# health check is for.
+id = "c99e7904e4824e2d8763cc63de5dfa02"
 
 [[env.staging.unsafe.bindings]]
 name = "RATE_LIMITER"
@@ -129,6 +146,13 @@ crons = ["15 0 * * *"]
 [env.production]
 name = "salary-tracking-api"
 workers_dev = false
+# Off. Preview URLs give every deployed version its own public address, each
+# running with the real bindings and secrets against the real database. A
+# security fix would then not remove the vulnerable version -- its preview URL
+# stays callable for as long as the version exists. Staging is already the
+# place to try a change, so this buys nothing here and keeps the attack
+# surface to one URL per environment.
+preview_urls = false
 # Two patterns, not one. `/health` is mounted at the root of the app, not
 # under `/api/v1` -- deliberately, so a monitor and Cloudflare's own health
 # check reach it without a version in the path and without the rate limiter.

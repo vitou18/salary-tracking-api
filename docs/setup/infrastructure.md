@@ -10,6 +10,42 @@ Work through it twice: once for **dev** (also used by staging) and once for
 
 ---
 
+## What exists today
+
+Last deployed 2026-12-18.
+
+| Piece             | Staging                                                                     | Production    |
+| ----------------- | --------------------------------------------------------------------------- | ------------- |
+| Supabase project  | `bovwgzmhylxzhvwbxyfd`, `ap-southeast-1`                                    | — not created |
+| Hyperdrive config | `c99e7904e4824e2d8763cc63de5dfa02` (`salary-tracking-staging`, caching off) | —             |
+| Worker            | `salary-tracking-api-staging`                                               | — not created |
+| URL               | https://salary-tracking-api-staging.mengvuthvitou18.workers.dev             | — no domain   |
+| Secrets set       | `SESSION_COOKIE_SECRET`, `PASSWORD_PEPPER`                                  | —             |
+| Cron              | `15 0 * * *` registered                                                     | —             |
+| SMTP              | not configured; reset links are logged, not sent                            | —             |
+
+**Staging and local development share one database**, which is what PLAN
+section 10 intends for the dev project. Two consequences worth knowing:
+
+- Staging uses the **same `PASSWORD_PEPPER` as `.dev.vars`**, and has to. The
+  hashes already in that database were made with it; a different pepper would
+  make every existing account unable to sign in, with no error that explains
+  why. A new pepper for staging is possible, but only by setting the old one as
+  `PASSWORD_PEPPER_PREVIOUS` at the same time.
+- `SESSION_COOKIE_SECRET` is **not** shared, and does not need to be. It only
+  decides which cookies this deployment will accept, so a fresh one just means
+  signing in again.
+
+`APP_ORIGIN` is still the placeholder `https://staging.salary-tracking.example`,
+so **no browser origin can call staging yet**. Bruno, curl and the `.http`
+files are unaffected — they send no `Origin`. Point it at the UI's real origin
+(and redeploy) when there is one.
+
+Preview URLs are off for both environments; see the comment in
+`wrangler.toml` for why.
+
+---
+
 ## 1. Supabase project
 
 1. Create a Supabase Cloud project on the **free plan**. Name them
@@ -187,12 +223,19 @@ reads them the same way.
 pnpm deploy:staging
 ```
 
-For production, uncomment `routes` under `[env.production]` in `wrangler.toml`
-so `/api/*` on the app domain reaches the Worker, then:
+For production, uncomment **both** `routes` patterns under
+`[env.production]` in `wrangler.toml`, then:
 
 ```bash
 pnpm deploy:prod
 ```
+
+`/api/*` is the API itself; `/health` is separate because it is mounted at the
+root, outside the version prefix and outside the rate limiter, so a monitor can
+reach it without either. With only the `/api/*` pattern the Worker never
+receives `/health`, and every health check would quietly be measuring whatever
+else answers on that hostname instead. See
+[monitoring.md](monitoring.md).
 
 The UI on Cloudflare Pages serves everything else on the same hostname, which is
 what makes the `SameSite=Strict` cookie and the origin check work (PLAN 4.6).
@@ -215,12 +258,12 @@ log in.
 
 ## Checklist
 
-- [ ] dev + prod Supabase projects created **in the region nearest the users**, owner passwords saved
-- [ ] `pnpm db:provision` run against both, and its salary_app check passed
+- [~] dev Supabase project created in `ap-southeast-1`, owner password saved; **prod not created**
+- [~] `pnpm db:provision` run against dev, salary_app check passed; not run against prod
 - [ ] `salary_app` password saved wherever the Hyperdrive config is recorded
-- [ ] Hyperdrive config created per environment, ids in `wrangler.toml`
-- [ ] `SESSION_COOKIE_SECRET`, `PASSWORD_PEPPER` and `SMTP_PASSWORD` set for staging and production
+- [~] Hyperdrive config created for staging, id in `wrangler.toml`; production still `REPLACE_WITH_PROD_HYPERDRIVE_ID`
+- [~] `SESSION_COOKIE_SECRET` and `PASSWORD_PEPPER` set for staging; no `SMTP_PASSWORD`, nothing for production
 - [ ] `PASSWORD_PEPPER` backed up somewhere other than Cloudflare
 - [ ] SMTP mailbox working; SPF, DKIM and DMARC all pass
-- [ ] staging Worker deployed, `/health` returns `database: "ok"`
+- [x] staging Worker deployed, `/health` returns `database: "ok"`
 - [ ] production route `/api/*` bound to the Worker
