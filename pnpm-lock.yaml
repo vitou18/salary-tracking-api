@@ -17,12 +17,6 @@ importers:
       cors:
         specifier: ^2.8.5
         version: 2.8.6
-      csv-stringify:
-        specifier: ^6.5.2
-        version: 6.9.0
-      drizzle-orm:
-        specifier: ^0.38.3
-        version: 0.38.4(@cloudflare/workers-types@5.20261214.1)(postgres@4.3.0)(react@19.3.1)
       express:
         specifier: ^4.21.2
         version: 4.22.3
@@ -30,8 +24,8 @@ importers:
         specifier: ^8.0.0
         version: 8.3.1
       nodemailer:
-        specifier: ^6.9.16
-        version: 6.10.1
+        specifier: ^10.6.7
+        version: 10.6.7
       postgres:
         specifier: ^4.3.0
         version: 4.3.0
@@ -57,12 +51,12 @@ importers:
       '@types/node':
         specifier: ^22.10.2
         version: 22.20.8
-      '@types/nodemailer':
-        specifier: ^6.4.17
-        version: 6.4.24
       drizzle-kit:
         specifier: ^0.30.1
         version: 0.30.6
+      drizzle-orm:
+        specifier: 0.38.4
+        version: 0.38.4(@cloudflare/workers-types@5.20261214.1)(postgres@4.3.0)(react@19.3.1)
       eslint:
         specifier: ^9.17.0
         version: 9.39.5
@@ -1405,9 +1399,6 @@ packages:
   '@types/node@22.20.8':
     resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
-  '@types/nodemailer@6.4.24':
-    resolution: {integrity: sha512-Ww4u0rT9wQNXh4JiQaIwx3QWdcOFXzOjQA2zc+jtFYNmQiT4mIUqcDin51bDFdkzKubFnQCZNK7FIHlPKQ/q9w==}
-
   '@types/qs@6.15.1':
     resolution: {integrity: sha512-GZHUBZR9hckSUhrxmp1nG6NwdpM9fCunJwyThLW1X3AyHgd9IlHb6VANpQQqDr2o/qQp6McZ3y/IA2rVzKzSbw==}
 
@@ -1755,9 +1746,6 @@ packages:
 
   csstype@3.2.3:
     resolution: {integrity: sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==}
-
-  csv-stringify@6.9.0:
-    resolution: {integrity: sha512-6b3e29CILFfSQ2nDRuZMRROzQOpPuJ+s8zPB5H7eK5ncXBbFOyVuRLU5Sx/zAUmVri3Ly49GyC8NEme4SVSAbA==}
 
   debug@2.6.9:
     resolution: {integrity: sha512-bC7ElrdJaJnPbAP+1EotYvqZsb3ecl5wi6Bfi6BJTUcNowp6cvspg0jXznRTKDjm/E7AdgFBVeAPVMNcKGsHMA==}
@@ -2512,9 +2500,9 @@ packages:
   node-readfiles@0.2.0:
     resolution: {integrity: sha512-SU00ZarexNlE4Rjdm83vglt5Y9yiQ+XI1XpflWlb7q7UTN1JUItm69xMeiQCTxtTfnzt+83T8Cx+vI2ED++VDA==}
 
-  nodemailer@6.10.1:
-    resolution: {integrity: sha512-Z+iLaBGVaSjbIzQ4pX6XV41HrooLsQ10ZWPUehGmuantvzWoDVBnmsdUcOIDM1t+yPor5pDhVlDESgOMEGxhHA==}
-    engines: {node: '>=6.0.0'}
+  nodemailer@10.6.7:
+    resolution: {integrity: sha512-oM3qCUHeOdWD7Y88IymeI/zl33dbg585hKl49e1inGhb5Z9fSOGSdrXXTCkbw6389t6Dhwf369nyF1z2tGnvLQ==}
+    engines: {node: '>=20.0.0'}
 
   npm-run-path@5.3.0:
     resolution: {integrity: sha512-ppwTtiJZq0O/ai0z7yfudtBpWIoxM8yE6nHi1X47eFR2EWORqfbu6CnPlNsjeN683eT0qG6H/Pyf9fCcvjnnnQ==}
@@ -4122,10 +4110,6 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
-  '@types/nodemailer@6.4.24':
-    dependencies:
-      '@types/node': 22.20.8
-
   '@types/qs@6.15.1': {}
 
   '@types/range-parser@1.2.7': {}
@@ -4507,8 +4491,6 @@ snapshots:
       which: 2.0.2
 
   csstype@3.2.3: {}
-
-  csv-stringify@6.9.0: {}
 
   debug@2.6.9:
     dependencies:
@@ -5255,7 +5237,7 @@ snapshots:
     dependencies:
       es6-promise: 3.3.1
 
-  nodemailer@6.10.1: {}
+  nodemailer@10.6.7: {}
 
   npm-run-path@5.3.0:
     dependencies:

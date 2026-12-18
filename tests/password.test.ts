@@ -54,6 +54,28 @@ describe('hashPassword', () => {
   });
 });
 
+describe('parseHash', () => {
+  it('refuses a stored hash that asks for more iterations than we ever write', async () => {
+    const stored = await hashPassword('correct horse battery staple', { iterations: 10_000 });
+    const absurd = stored.replace(/^pbkdf2[$]sha256[$]10000[$]/, 'pbkdf2$sha256$900000000$');
+
+    // Rejected while parsing, so deriveBits is never reached: a row written
+    // by something other than this API costs one failed sign-in, not the
+    // request's whole CPU budget.
+    expect(parseHash(absurd)).toBeNull();
+    await expect(
+      verifyPassword('correct horse battery staple', absurd, { iterations: 10_000 }),
+    ).resolves.toBe(false);
+  });
+
+  it('still accepts a count at the ceiling', async () => {
+    const stored = await hashPassword('correct horse battery staple', { iterations: 10_000 });
+    const atLimit = stored.replace(/^pbkdf2[$]sha256[$]10000[$]/, 'pbkdf2$sha256$1000000$');
+
+    expect(parseHash(atLimit)?.iterations).toBe(1_000_000);
+  });
+});
+
 describe('verifyPassword', () => {
   it('accepts the right password and rejects a wrong one', async () => {
     const stored = await hashPassword('s3cret-passphrase', peppered);

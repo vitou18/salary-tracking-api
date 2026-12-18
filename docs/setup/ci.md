@@ -2,10 +2,10 @@
 
 Two GitHub Actions workflows:
 
-| Workflow                                           | Runs on                                                        | What it does                                                                    |
-| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| [`ci.yml`](../../.github/workflows/ci.yml)         | every pull request, and pushes to `main` and `develop`         | format check, lint, type check, tests, builds the OpenAPI docs, `pnpm audit`    |
-| [`deploy.yml`](../../.github/workflows/deploy.yml) | pushes to `develop` → staging, `main` → production; or by hand | the same gates, then migrations, then `wrangler deploy`, then a `/health` check |
+| Workflow                                           | Runs on                                                        | What it does                                                                               |
+| -------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [`ci.yml`](../../.github/workflows/ci.yml)         | every pull request, and pushes to `main` and `develop`         | format check, lint, type check, tests (both suites), builds the OpenAPI docs, `pnpm audit` |
+| [`deploy.yml`](../../.github/workflows/deploy.yml) | pushes to `develop` → staging, `main` → production; or by hand | the same gates, then migrations, then `wrangler deploy`, then a `/health` check            |
 
 Migrations run **before** the deploy, so new code never meets an old schema.
 The `/health` check afterwards fails the run if the Worker cannot reach Postgres
@@ -59,6 +59,28 @@ existing secrets alone. See
 
 The database connection string is never a Worker secret either — it lives only
 in the Hyperdrive config.
+
+---
+
+## Two test suites, and why
+
+CI and the deploy workflow both run `pnpm test` and then `pnpm test:release`.
+
+They are the same Worker; what differs is the `ENVIRONMENT` binding.
+`pnpm test` runs everything as `development`, which is quick and needs no
+pepper. `pnpm test:release` runs `tests/release/` as `staging` — the shape the
+app is actually deployed in.
+
+The second suite exists because the first cannot see env-conditional code. A
+guard mounted on the wrong path once answered 403 to every route outside
+development, and 315 passing tests said nothing, because in development that
+guard called `next()` whatever the path. It would have been found on the first
+deploy, by the whole API being dead. See `docs/setup/security-review.md`,
+finding 1.
+
+So keep `tests/release/` small and keep it about the deployed shape:
+env-conditional middleware, headers that only appear in production, routes
+that are supposed to disappear. Everything else belongs in the main suite.
 
 ---
 

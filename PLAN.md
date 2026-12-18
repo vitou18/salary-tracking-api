@@ -56,8 +56,8 @@ The API provides:
 | Security headers, CORS, rate limit | helmet, cors, Workers Rate Limiting binding | MIT |
 | Logging | Structured console logs, viewed in Workers Logs | — |
 | Monthly repeat job | Cloudflare Cron Triggers (a `scheduled()` handler in the same Worker) | — |
-| CSV export | csv-stringify | MIT |
-| Tests | Vitest + Supertest, and @cloudflare/vitest-pool-workers to test inside the Workers runtime | MIT |
+| CSV export | Own writer, `src/lib/csv.ts` (RFC 4180 quoting, UTF-8 BOM, CRLF, formula-injection guard) | — |
+| Tests | Vitest and @cloudflare/vitest-pool-workers, driving the real Worker through `SELF.fetch` (not Supertest, which needs a Node server) | MIT |
 | API guide to Word | Pandoc (Markdown → .docx) | GPL-2.0 (tool only, not shipped) |
 
 **Database and auth**
@@ -338,7 +338,7 @@ A **phase** has one clear result. A **slice** is one task of about half a day to
 
 ### M11 — Hardening and release
 
-- [ ] OWASP Top 10 review, `pnpm audit`, secrets scan, CORS and headers check
+- [x] OWASP Top 10 review, `pnpm audit`, secrets scan, CORS and headers check — `docs/setup/security-review.md`
 - [ ] Nightly `pg_dump` of prod from CI, using the direct connection string (or Supabase backups on a paid plan), and a tested restore
 - [x] Daily job also deletes expired sessions and reset tokens
 - [ ] Monitoring: Workers Logs and analytics, Cloudflare health check on `/health`

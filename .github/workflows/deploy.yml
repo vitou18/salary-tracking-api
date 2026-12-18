@@ -54,6 +54,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      # The same Worker as the environment being deployed to, not as
+      # development. This is the gate that catches env-conditional middleware;
+      # see tests/release/environment.test.ts.
+      - run: pnpm test:release
 
       - name: Apply database migrations
         # DATABASE_URL is the OWNER connection for this environment: migrations

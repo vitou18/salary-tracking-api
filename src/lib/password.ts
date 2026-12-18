@@ -35,6 +35,13 @@ const PREFIX = 'pbkdf2';
 /** Recorded when no pepper is configured, which is only ever development. */
 const NO_PEPPER_ID = 'none';
 
+/**
+ * The most iterations a stored hash may ask for. Matches the ceiling
+ * `config/env.ts` puts on PBKDF2_ITERATIONS, so no hash this API writes can
+ * exceed it.
+ */
+const MAX_ITERATIONS = 1_000_000;
+
 /** How a password is turned into a hash right now. */
 export interface PasswordPolicy {
   iterations: number;
@@ -113,6 +120,12 @@ export function parseHash(stored: string): ParsedHash | null {
 
   const iterations = Number(iterationsText);
   if (!Number.isInteger(iterations) || iterations < 1) return null;
+  // The count comes out of the stored string, and verifying is what spends it.
+  // Every hash this API writes is bounded by PBKDF2_ITERATIONS, which
+  // config/env.ts caps at the same ceiling -- so this only matters if a row is
+  // ever written by something else. Then one sign-in attempt would otherwise
+  // burn arbitrary CPU, and on Workers that is the whole request budget.
+  if (iterations > MAX_ITERATIONS) return null;
 
   try {
     return { iterations, pepperId, salt: fromBase64Url(saltText), hash: fromBase64Url(hashText) };

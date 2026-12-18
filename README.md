@@ -108,7 +108,9 @@ running anything, so use the one above.
 | `pnpm typecheck`                           | `tsc --noEmit`                                              |
 | `pnpm lint` / `pnpm lint:fix`              | ESLint                                                      |
 | `pnpm format` / `pnpm format:check`        | Prettier                                                    |
-| `pnpm test`                                | Vitest, inside the Workers runtime                          |
+| `pnpm test`                                | Vitest, inside the Workers runtime, as `development`        |
+| `pnpm test:release`                        | The same Worker as `staging` — the deployed shape           |
+| `pnpm test:all`                            | Both suites                                                 |
 | `pnpm db:provision`                        | Bootstrap, migrate and verify a fresh Supabase project      |
 | `pnpm db:generate`                         | Generate a SQL migration from the Drizzle schema            |
 | `pnpm db:migrate`                          | Apply pending migrations                                    |

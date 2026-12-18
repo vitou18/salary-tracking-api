@@ -21,6 +21,22 @@ const developmentOnly: RequestHandler = (req, _res, next) => {
 
 export const diagnosticsRouter: Router = Router();
 
-diagnosticsRouter.use(developmentOnly);
-diagnosticsRouter.get('/diagnostics/pbkdf2', asyncRoute(getPbkdf2Cost));
-diagnosticsRouter.post('/diagnostics/test-email', asyncRoute(postTestEmail));
+/**
+ * Prepends the guard to a route, the way `authed()` does in middleware/auth.ts,
+ * and for the same reason.
+ *
+ * **Not** `diagnosticsRouter.use(developmentOnly)`. This router is mounted with
+ * no path prefix, so a middleware added with `use()` runs for every request
+ * under `/api/v1` -- not just the two below. Outside development that turned
+ * the whole API into one 403: login, every feature route, even an unknown path
+ * that should have been a 404. It is invisible in development, because there
+ * the guard calls `next()` either way, and the test suite ran only as
+ * development. tests/environment.test.ts now runs the app as staging and would
+ * catch it.
+ */
+function devOnly(...handlers: RequestHandler[]): RequestHandler[] {
+  return [developmentOnly, ...handlers];
+}
+
+diagnosticsRouter.get('/diagnostics/pbkdf2', ...devOnly(asyncRoute(getPbkdf2Cost)));
+diagnosticsRouter.post('/diagnostics/test-email', ...devOnly(asyncRoute(postTestEmail)));

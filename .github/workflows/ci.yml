@@ -49,6 +49,13 @@ jobs:
         # skip, so CI needs no database.
         run: pnpm test
 
+      - name: Test (deployed shape)
+        # The same Worker with ENVIRONMENT=staging. The main suite runs as
+        # development, which cannot see env-conditional middleware: a guard
+        # mounted on the wrong path once answered 403 to every route outside
+        # development and no test noticed. See tests/release/.
+        run: pnpm test:release
+
       - name: Build API docs
         # Proves the OpenAPI spec still generates from the Zod schemas. PLAN
         # section 11 makes the spec part of "a slice is done", so a schema that
