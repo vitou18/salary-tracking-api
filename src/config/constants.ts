@@ -90,12 +90,13 @@ export type CategoryColor = (typeof CATEGORY_COLORS)[number];
 /**
  * Image extensions a category icon may have.
  *
- * `svg` is deliberately absent. An SVG is a document that can carry script, and
- * these are served from one shared host, so a crafted icon would run in that
- * host's origin against every other file on it. The UI's own icon set covers
- * the vector case; uploads are photos and PNGs.
+ * `svg` is allowed. An SVG is a document that can carry script, so it is only
+ * safe where it is served: the UI reads icons through its own /uploads proxy,
+ * which sends every file with a `sandbox` Content-Security-Policy, and an
+ * `<img>` never runs an SVG's script. This API stores the name and never
+ * serves the file.
  */
-export const ICON_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'] as const;
+export const ICON_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg'] as const;
 
 /** A bare filename: no slash, no backslash, no `..`, and a known extension. */
 export const ICON_FILENAME_PATTERN = new RegExp(

@@ -8,6 +8,13 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Changed — a category icon may be an SVG
+
+`icon` now also accepts a `.svg` filename. Migration `0005_category_icons_svg`
+widens the database check to match; existing rows are unaffected. An SVG can
+carry script, so show it through `<img>` or serve it with a `sandbox`
+Content-Security-Policy, as the UI’s `/uploads` proxy does.
+
 ### Added — categories can be dragged into order, and can carry an icon
 
 **`PUT /categories/order`** — the drag-and-drop endpoint. Send the whole list of

@@ -332,8 +332,7 @@ X-Requested-With: salary-tracking
 ###
 # @name iconNotAFilename
 # 33. 422. A filename, not a path: no slashes, no "..", and one of
-#     png jpg jpeg webp avif gif. `svg` is refused on purpose -- it is a
-#     document that can carry script, and every account's icons share one host.
+#     png jpg jpeg webp avif gif svg.
 POST {{api}}/categories
 Content-Type: application/json
 X-Requested-With: salary-tracking

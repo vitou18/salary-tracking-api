@@ -383,12 +383,10 @@ describe.skipIf(!hasDatabase)('categories', () => {
       }
     });
 
-    it('refuses .svg, which can carry script on a shared host', async () => {
-      const response = await create('Icon svg', 'logo.svg');
+    it('takes an .svg filename', async () => {
+      const created = await data<CategoryResponse>(await create('Icon svg', 'logo.svg'));
 
-      expect(response.status).toBe(422);
-      const body = await response.json<{ error: { details: { issue: string }[] } }>();
-      expect(body.error.details[0]?.issue).toContain('extensions');
+      expect(created.icon).toBe('logo.svg');
     });
 
     it('sets and clears one on an existing category', async () => {

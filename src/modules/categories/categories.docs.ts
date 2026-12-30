@@ -40,9 +40,9 @@ const ICON_RULE =
   'job, because the client is the side that knows the path. An earlier ' +
   '`iconUrl` was dropped before release — it was built from a hardcoded ' +
   'prefix that went stale, and pointed at metadata, not image bytes.\n\n' +
-  '`svg` is not an accepted extension. An SVG is a document that can carry ' +
-  'script and every account\u2019s icons share one host, so a crafted icon would ' +
-  'run in that host\u2019s origin against every other file on it.';
+  '`svg` is accepted. An SVG is a document that can carry script, so a client ' +
+  'must serve it sandboxed (a `sandbox` Content-Security-Policy) or show it ' +
+  'only through `<img>`, which never runs its script.';
 
 export function categoryPaths(registry: OpenAPIRegistry): void {
   const category = registry.register('Category', categoryResponseSchema.openapi('Category'));

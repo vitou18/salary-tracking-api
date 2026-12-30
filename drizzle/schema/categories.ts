@@ -71,10 +71,10 @@ export const categories = pgTable(
     check('categories_budget_positive', sql`monthly_budget is null or monthly_budget > 0`),
     // A backstop for the Zod rule, so a filename can never arrive by another
     // route: no slash, no backslash, no '..', and a known image extension.
-    // 'svg' is absent on purpose -- see ICON_EXTENSIONS in config/constants.ts.
+    // Kept in step with ICON_EXTENSIONS in config/constants.ts.
     check(
       'categories_icon_filename',
-      sql`icon is null or (icon ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,122}[.](png|jpg|jpeg|webp|avif|gif)$' and icon not like '%..%')`,
+      sql`icon is null or (icon ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,122}[.](png|jpg|jpeg|webp|avif|gif|svg)$' and icon not like '%..%')`,
     ),
   ],
 );
