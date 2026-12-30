@@ -333,38 +333,24 @@ describe.skipIf(!hasDatabase)('categories', () => {
   });
 
   /**
-   * Icons live on a separate upload service. What this API stores is the bare
-   * filename, and what it refuses is anything that would let a caller choose
-   * the host -- see the `icon` schema for why that matters.
+   * Icons live on a separate upload service. What this API stores and returns
+   * is the bare filename and nothing else -- no `iconUrl`, and a URL on the
+   * way in is a 422 -- see the `icon` schema for why that matters.
    */
   describe('icons', () => {
     const create = (name: string, icon: unknown): Promise<Response> =>
       post('/categories', { name, color: '#6366f1', icon });
 
-    it('takes a filename and gives back both the name and the URL', async () => {
+    it('takes a filename and gives it straight back', async () => {
       const created = await data<CategoryResponse>(await create('Icon plain', 'a3f1c0-food.png'));
 
       expect(created.icon).toBe('a3f1c0-food.png');
-      expect(created.iconUrl).toBe('https://uploads.vitou.site/files/uploads/a3f1c0-food.png');
     });
 
-    it('reduces a full URL on the upload service to the filename', async () => {
-      const created = await data<CategoryResponse>(
-        await create('Icon url', 'https://uploads.vitou.site/files/uploads/b7-transport.webp'),
-      );
-
-      expect(created.icon).toBe('b7-transport.webp');
-      expect(created.iconUrl).toBe('https://uploads.vitou.site/files/uploads/b7-transport.webp');
-    });
-
-    it('drops a cache-busting query string', async () => {
-      const created = await data<CategoryResponse>(await create('Icon query', 'c9-home.jpg?v=2'));
-
-      expect(created.icon).toBe('c9-home.jpg');
-    });
-
-    it('refuses a URL on any other host', async () => {
+    it('refuses a URL, including one on the upload service itself', async () => {
       for (const value of [
+        'https://uploads.vitou.site/files/uploads/b7-transport.webp',
+        'https://uploads.vitou.site/files/salary-tracking/b7-transport.webp',
         'https://evil.example/x.png',
         'https://uploads.vitou.site.evil.example/files/uploads/x.png',
         'javascript:alert(1)//x.png',
@@ -373,6 +359,12 @@ describe.skipIf(!hasDatabase)('categories', () => {
         const response = await create(`Icon ${value}`, value);
         expect(response.status, value).toBe(422);
       }
+    });
+
+    it('drops a cache-busting query string', async () => {
+      const created = await data<CategoryResponse>(await create('Icon query', 'c9-home.jpg?v=2'));
+
+      expect(created.icon).toBe('c9-home.jpg');
     });
 
     it('refuses anything that is not a plain filename', async () => {
@@ -411,7 +403,6 @@ describe.skipIf(!hasDatabase)('categories', () => {
         await patch(`/categories/${created.id}`, { icon: null }),
       );
       expect(cleared.icon).toBeNull();
-      expect(cleared.iconUrl).toBeNull();
 
       // Left out of the body, so left alone -- not cleared again.
       const renamed = await data<CategoryResponse>(
@@ -429,7 +420,6 @@ describe.skipIf(!hasDatabase)('categories', () => {
       const food = categories.find((category) => category.name === 'Food');
 
       expect(food?.icon).toBeNull();
-      expect(food?.iconUrl).toBeNull();
     });
   });
 

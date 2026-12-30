@@ -29,34 +29,36 @@ is a **404** and nothing is reordered; a repeated id is a **422**.
 one to the top", not for a drag.
 
 **`icon` on every category** — `POST` and `PATCH` accept it, and the response
-carries two new fields on every category everywhere one appears:
+carries it on every category everywhere one appears:
 
-| Field     | What it is                                                               |
-| --------- | ------------------------------------------------------------------------ |
-| `icon`    | The bare filename, or `null`. This is what to send back on a later PATCH |
-| `iconUrl` | The same icon as an absolute URL, or `null`                              |
+| Field  | What it is                                                               |
+| ------ | ------------------------------------------------------------------------ |
+| `icon` | The bare filename, or `null`. This is what to send back on a later PATCH |
 
-Both are `null` for the six defaults and for every existing category.
+`null` for the six defaults and for every existing category.
 
-**The API does not upload the file.** The UI posts the image to
-`https://uploads.vitou.site/files/uploads` with its own token, gets a filename
-back, and sends that filename here. A full URL under that prefix is accepted too
-and reduced to the filename (a `?v=2` is stripped); **any other URL is a 422**.
-Only a filename is ever stored, so there is no caller-chosen URL in the database
-to echo back into an `<img src>`.
+**The API does not upload the file, and does not know where the upload service
+is.** The client uploads the image with its own token, gets a filename back, and
+sends that filename here. **A URL is a 422**, including one on the upload service
+itself; a trailing `?v=2` is stripped. Only a filename is ever stored, so there
+is no caller-chosen URL in the database to echo back into an `<img src>`.
 
-**Reading `iconUrl` needs the upload service's token**, so a plain `<img src>`
-will not work — that host answers 401 to an unauthenticated `GET`, the same as
-it does to an upload. Fetch the file with the token and render the blob. This
-API holds no token for that service.
+**Compose the icon's URL on your own side.** This API returns the filename and
+nothing more — there is deliberately no `iconUrl` field. One was returned by the
+production deploy of 2026-12-30 and **removed the same day**, before this section
+was given a version: the URL it built came from a prefix hardcoded in the API,
+which turned out to address JSON metadata rather than image bytes, and the folder
+behind it then moved. Nothing consumed it — the UI composes its own path — so the
+removal breaks no client, but a field the API cannot keep correct is worse than
+no field.
 
 Accepted extensions are `png jpg jpeg webp avif gif`. **`svg` is refused**: an
 SVG is a document that can carry script, and every account's icons share one
 host, so a crafted icon would run in that host's origin against every other file
 on it.
 
-Nothing is breaking. `icon` and `iconUrl` are additive, both `null` until set;
-every existing request body is still valid.
+Nothing is breaking. `icon` is additive and `null` until set; every existing
+request body is still valid.
 
 - Migration `0004_category_icons` — one nullable column and a check that keeps
   it a filename. Additive, so it is safe to apply before the Worker is deployed.

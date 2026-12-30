@@ -59,7 +59,6 @@ can get the confirmation dialogue right **before** pressing Delete:
       "name": "Food",
       "color": "#ef4444",
       "icon": "a3f1c0-food.png",
-      "iconUrl": "https://uploads.vitou.site/files/uploads/a3f1c0-food.png",
       "budget": { "currency": "USD", "amount": "120.00" },
       "sortOrder": 1,
       "archived": false,
@@ -212,10 +211,11 @@ and for every category until someone sets one.
 
 ### The API does not upload the file
 
-Icons live on a separate service. The round trip is:
+Icons live on a separate service, whose address this API deliberately does
+not know. The round trip is:
 
-1. The UI posts the image to `https://uploads.vitou.site/files/uploads` with
-   **its own token**, and gets a filename back.
+1. The client uploads the image to that service with **its own token**, and
+   gets a filename back.
 2. The UI sends that filename to this API as `icon`.
 3. This API stores **the filename and nothing else**.
 
@@ -227,34 +227,26 @@ X-Requested-With: salary-tracking
 { "name": "Groceries", "color": "#14b8a6", "icon": "a3f1c0-groceries.png" }
 ```
 
-A full URL under `https://uploads.vitou.site/files/uploads/` is accepted too and
-reduced to the filename, so the UI can hand back whatever the upload service
-gave it without parsing it first. A cache-busting `?v=2` is stripped. **Any
-other URL is a 422.**
+A cache-busting `?v=2` is stripped. **A URL is a 422**, including one on the
+upload service itself.
 
 ### What comes back
 
 ```json
 {
-  "icon": "a3f1c0-groceries.png",
-  "iconUrl": "https://uploads.vitou.site/files/uploads/a3f1c0-groceries.png"
+  "icon": "a3f1c0-groceries.png"
 }
 ```
 
-`icon` is what to send back on a later `PATCH`. `iconUrl` is composed from the
-service address so the UI never hardcodes it — and so moving the service is one
-edit here rather than an `update` over every user's rows.
+That filename is the whole of what this API knows about an icon. Send it back
+unchanged on a later `PATCH`, and **compose the URL on your own side** — your
+client is the side that knows where the files live.
 
-**Reading `iconUrl` needs the upload service's token.** A plain `<img src>` will
-not work: that host answers
-
-```json
-{ "error": { "code": "unauthorized", "message": "Missing or wrong token" } }
-```
-
-with **401** to an unauthenticated `GET`, the same as it does to an upload.
-Fetch the file with the token and render the blob. This API holds no token for
-that service and cannot fetch it for you.
+There is deliberately no `iconUrl`. One existed briefly, composed from a prefix
+hardcoded here. It was dropped because that prefix is not this API's to
+know: the path it pointed at served JSON metadata rather than image bytes, and
+the folder behind it moved, so the field was wrong in two ways at once while
+this API had no way to find out. A filename cannot go stale.
 
 ### Why only a filename is stored
 
@@ -340,7 +332,7 @@ have to join the two itself.
 | `budget.amount` | `must be a whole number of riel`                                                       |
 | `id`            | `is not a valid category id`                                                           |
 | `icon`          | `must be a filename with no slashes and one of these extensions: …`                    |
-| `icon`          | `must be a filename, or a URL under https://uploads.vitou.site/files/uploads/`         |
+| `icon`          | `must be a filename, not a URL`                                                        |
 | `ids`           | `must not repeat a category` / `give at least one category` / `is too many categories` |
 | _(root)_        | `give at least one field to change`                                                    |
 

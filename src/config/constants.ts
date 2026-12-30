@@ -67,21 +67,25 @@ export const CATEGORY_COLORS = [
 
 export type CategoryColor = (typeof CATEGORY_COLORS)[number];
 
-/**
- * Where category icons live.
+/*
+ * Category icons.
  *
- * Icons are uploaded to a separate file service, not to this API. A category
- * row stores only the **bare filename**; the absolute URL is composed here and
- * returned as `iconUrl`, so moving the service is one edit rather than an
- * `update` over every user's rows. It also keeps a user-supplied URL out of the
- * database: the only thing accepted is a filename, so there is no `javascript:`
- * or internal address to echo back at the UI later.
+ * Icons are uploaded to a separate file service, not to this API, and this API
+ * deliberately knows **no address for it**. A category row stores the bare
+ * filename and the response hands that same string back; composing a URL is
+ * the client's job, because the client is the side that knows where the files
+ * live.
  *
- * No trailing slash. Also used by `categories.schema.ts`, which accepts a full
- * URL on this prefix and reduces it to the filename, so the UI can send back
- * whatever the upload service gave it.
+ * This API briefly returned an `iconUrl` alongside it. That was dropped: the
+ * URL it composed pointed at a path that turned out to serve JSON metadata
+ * rather than image bytes, and the folder behind it then moved. A URL built
+ * from a constant here is a second place to keep correct, and it went stale
+ * the first time the file service was rearranged.
+ *
+ * Storing only a filename also keeps a caller-supplied URL out of the
+ * database, so there is no `javascript:` or internal address to echo back at
+ * the UI later.
  */
-export const UPLOADS_BASE_URL = 'https://uploads.vitou.site/files/uploads';
 
 /**
  * Image extensions a category icon may have.
@@ -98,8 +102,3 @@ export const ICON_FILENAME_PATTERN = new RegExp(
   `^[A-Za-z0-9][A-Za-z0-9._-]{0,122}\\.(${ICON_EXTENSIONS.join('|')})$`,
   'i',
 );
-
-/** Composes the public URL of an icon. */
-export function iconUrl(filename: string): string {
-  return `${UPLOADS_BASE_URL}/${filename}`;
-}

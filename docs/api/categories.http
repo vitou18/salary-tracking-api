@@ -298,13 +298,11 @@ X-Requested-With: salary-tracking
 
 ###
 # @name createWithIcon
-# 30. Icons: the file is NOT uploaded through this API. The UI posts it to
-#     https://uploads.vitou.site/files/uploads with its own token, gets a
-#     filename back, and sends that filename here. The response carries both
-#     `icon` (the filename, to send back on a later PATCH) and `iconUrl`.
-#
-#     Reading iconUrl needs the upload service's token too, so a plain
-#     <img src> will not work -- fetch it with the token and show the blob.
+# 30. Icons: the file is NOT uploaded through this API, which does not know
+#     where the upload service is. The client uploads it with its own token,
+#     gets a filename back, and sends that filename here. The response gives
+#     the same filename back -- there is no `iconUrl`, so compose the URL on
+#     your own side.
 POST {{api}}/categories
 Content-Type: application/json
 X-Requested-With: salary-tracking
@@ -312,24 +310,19 @@ X-Requested-With: salary-tracking
 { "name": "Groceries icon", "color": "#14b8a6", "icon": "a3f1c0-groceries.png" }
 
 ###
-# @name createWithIconUrl
-# 31. A full URL on the upload service is accepted and reduced to the filename,
-#     so the UI can hand back whatever the service gave it. A `?v=2` is
-#     stripped as well.
+# @name iconCacheBusted
+# 31. A trailing `?v=2` is stripped, and the name is stored as "b7-transport.webp".
 POST {{api}}/categories
 Content-Type: application/json
 X-Requested-With: salary-tracking
 
-{
-  "name": "Transport icon",
-  "color": "#f59e0b",
-  "icon": "https://uploads.vitou.site/files/uploads/b7-transport.webp?v=2"
-}
+{ "name": "Transport icon", "color": "#f59e0b", "icon": "b7-transport.webp?v=2" }
 
 ###
-# @name iconOnAnotherHost
-# 32. 422. Only that one prefix is accepted. Storing a URL the caller chose
-#     would put a value the UI later drops into <img src> under their control.
+# @name iconAsAUrl
+# 32. 422. A URL is refused, even one on the upload service itself: storing a
+#     URL the caller chose would put a value the UI later drops into <img src>
+#     under their control. Try the uploads host here too -- same answer.
 POST {{api}}/categories
 Content-Type: application/json
 X-Requested-With: salary-tracking

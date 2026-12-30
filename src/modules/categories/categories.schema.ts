@@ -4,7 +4,6 @@ import {
   CURRENCIES,
   ICON_EXTENSIONS,
   ICON_FILENAME_PATTERN,
-  UPLOADS_BASE_URL,
 } from '../../config/constants';
 import { describeMoneyProblem, parseAmount } from '../../lib/money';
 
@@ -79,15 +78,16 @@ const budget = z
 /**
  * An uploaded icon, given as the **bare filename** the upload service returned.
  *
- * The file itself is not uploaded through this API. The UI sends it to
- * `https://uploads.vitou.site/files/uploads` with its own token and then puts
- * the filename here; see the guide for why it is not proxied.
+ * The file itself is not uploaded through this API, and this API does not know
+ * where the upload service is. The UI sends the file there with its own token
+ * and puts the returned filename here; see the guide for why it is not proxied.
  *
- * A full URL on that prefix is accepted and reduced to the filename, so the UI
- * can hand back whatever the upload service gave it without parsing it first.
- * **Any other URL is refused.** Storing an arbitrary one would put a value the
- * UI later drops into `<img src>` under the caller's control; `iconUrl` on the
- * way out is composed from the one trusted prefix instead.
+ * **A URL is refused**, including one on the upload service itself. Only a
+ * filename is stored, so there is never a caller-chosen host or scheme in a
+ * value the UI later drops into `<img src>`. An earlier build accepted a URL
+ * on one hardcoded prefix and reduced it to a filename; that prefix went
+ * stale when the files were moved, so it refused the right URLs and accepted
+ * the wrong ones. Composing the URL belongs to the UI, which knows the path.
  *
  * `null` clears the icon, and the UI falls back to the colour swatch.
  */
@@ -100,17 +100,11 @@ const icon = z
     let filename = value;
 
     if (/^[a-z][a-z0-9+.-]*:/i.test(filename)) {
-      const prefix = `${UPLOADS_BASE_URL}/`;
-
-      if (!filename.startsWith(prefix)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: `must be a filename, or a URL under ${UPLOADS_BASE_URL}/`,
-        });
-        return z.NEVER;
-      }
-
-      filename = filename.slice(prefix.length);
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'must be a filename, not a URL',
+      });
+      return z.NEVER;
     }
 
     // A query string or fragment is not part of the name. Stripped before the
@@ -144,23 +138,12 @@ export const categoryResponseSchema = z.object({
   name: z.string().openapi({ example: 'Food' }),
   color: z.string().openapi({ example: '#ef4444' }),
   /**
-   * The bare filename of the uploaded icon, or `null`. Send this back
-   * unchanged on a `PATCH`; it is what the database stores.
+   * The bare filename of the uploaded icon, or `null`. This is the whole of
+   * what the API knows about an icon: send it back unchanged on a `PATCH`, and
+   * compose the URL on your own side. There is deliberately no `iconUrl` here
+   * (see the `icon` schema above).
    */
   icon: z.string().nullable().openapi({ example: 'a3f1c0-groceries.png' }),
-  /**
-   * The same icon as an absolute URL, composed from the upload service's
-   * address so the UI never has to hardcode it. `null` when there is no icon.
-   *
-   * **Reading it needs the upload service's token**, so a plain `<img src>`
-   * will not work: fetch it with the token and show the blob. That service is
-   * not this API, and this API holds no token for it.
-   */
-  iconUrl: z
-    .string()
-    .url()
-    .nullable()
-    .openapi({ example: 'https://uploads.vitou.site/files/uploads/a3f1c0-groceries.png' }),
   /** `null` means no budget, so this category never raises an over-budget alert. */
   budget: z
     .object({

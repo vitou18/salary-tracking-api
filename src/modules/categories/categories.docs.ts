@@ -32,15 +32,14 @@ const ARCHIVE_NAME_RULE =
   'with `PATCH { "archived": false }`.';
 
 const ICON_RULE =
-  'Icons are **not uploaded through this API**. The UI posts the file to the ' +
-  'upload service at `https://uploads.vitou.site/files/uploads` with its own ' +
-  'token, then sends the filename here as `icon`. A full URL under that prefix ' +
-  'is accepted too and reduced to the filename; any other URL is a 422.\n\n' +
-  'The response carries both: `icon` (the filename, which is what to send back ' +
-  'on a later `PATCH`) and `iconUrl` (the absolute URL, composed from the ' +
-  'service address so the UI never hardcodes it). **Reading that URL needs the ' +
-  'upload service\u2019s token**, so a plain `<img src>` will not work — fetch it ' +
-  'with the token and show the blob. This API holds no token for that service.\n\n' +
+  'Icons are **not uploaded through this API**, and this API does not know ' +
+  'where the upload service is. The client uploads the file with its own ' +
+  'token, then sends the returned filename here as `icon`.\n\n' +
+  'The response gives that same filename back and nothing else. **A URL is a ' +
+  '422**, and there is no `iconUrl` field: composing the URL is the client\u2019s ' +
+  'job, because the client is the side that knows the path. An earlier ' +
+  '`iconUrl` was dropped before release — it was built from a hardcoded ' +
+  'prefix that went stale, and pointed at metadata, not image bytes.\n\n' +
   '`svg` is not an accepted extension. An SVG is a document that can carry ' +
   'script and every account\u2019s icons share one host, so a crafted icon would ' +
   'run in that host\u2019s origin against every other file on it.';

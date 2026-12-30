@@ -33,10 +33,9 @@ export const categories = pgTable(
     color: char({ length: 7 }).notNull(),
 
     /**
-     * The bare filename of an uploaded icon, or null. Never a URL: the host is
-     * composed on the way out (`UPLOADS_BASE_URL`), so moving the file service
-     * is one edit rather than an update over every row -- and a user-supplied
-     * URL never reaches the database.
+     * The bare filename of an uploaded icon, or null. Never a URL, and never
+     * a path: the client composes the URL, so moving the file service costs
+     * nothing here -- and a user-supplied URL never reaches the database.
      */
     icon: text(),
 

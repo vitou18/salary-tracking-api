@@ -305,7 +305,7 @@ A **phase** has one clear result. A **slice** is one task of about half a day to
 Added after v1.0, on request (2026-12-30):
 
 - **5.4 Drag to sort:** `PUT /categories/order` takes the whole ordered list of ids and renumbers `sortOrder` 1..n in one transaction. One request for the whole arrangement, because a `PATCH` per moved row leaves the list half-reordered when one fails, and two drags racing interleave. Idempotent; a category left out is placed after those listed.
-- **5.5 Icons:** optional `icon` per category, stored as the **bare filename** of a file on the upload service at `https://uploads.vitou.site/files/uploads`, with `iconUrl` composed on the way out. The API does not proxy the upload and holds no token for that service: the UI uploads with its own token and sends the filename back. Only a filename is accepted, so no caller-chosen URL is ever stored; `svg` is refused because the icons share one host. Migration `0004_category_icons`.
+- **5.5 Icons:** optional `icon` per category, stored and returned as the **bare filename** of a file on the upload service. The API does not proxy the upload, holds no token for that service and deliberately knows no address for it: the client uploads with its own token, sends the filename back, and composes the display URL itself. A URL on the way in is a 422, so no caller-chosen URL is ever stored; `svg` is refused because the icons share one host. There is no `iconUrl` in the response — one was deployed on 2026-12-30 and removed the same day, because a URL built from a prefix hardcoded here went stale as soon as the file service was rearranged. Migration `0004_category_icons`.
 
 ### M6 — Spending
 

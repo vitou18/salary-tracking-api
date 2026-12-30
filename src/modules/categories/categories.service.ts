@@ -1,5 +1,5 @@
 import { withUser, type Sql, type Tx } from '../../lib/db';
-import { iconUrl, type Currency } from '../../config/constants';
+import { type Currency } from '../../config/constants';
 import { formatAmount, toNumeric } from '../../lib/money';
 import { ApiError, ConflictError, NotFoundError } from '../../lib/errors';
 import type {
@@ -60,8 +60,6 @@ function toResponse(row: CategoryRow): CategoryResponse {
     name: row.name,
     color: row.color,
     icon: row.icon,
-    // Composed here, never stored: see UPLOADS_BASE_URL in config/constants.ts.
-    iconUrl: row.icon === null ? null : iconUrl(row.icon),
     // The currency column is `not null default 'USD'`, so it holds a value even
     // when there is no budget. Reporting a currency with no amount would invite
     // the UI to show "USD 0"; the whole object is null instead.
