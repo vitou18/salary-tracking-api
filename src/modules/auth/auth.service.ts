@@ -53,6 +53,7 @@ export const USER_COLUMNS = [
   'language',
   'timezone',
   'dark_mode',
+  'avatar',
   'created_at',
 ] as const;
 
@@ -64,6 +65,7 @@ export interface UserRow {
   language: UserResponse['language'];
   timezone: string;
   dark_mode: boolean;
+  avatar: string | null;
   created_at: Date;
 }
 
@@ -107,6 +109,7 @@ export function toUserResponse(row: UserRow): UserResponse {
     language: row.language,
     timezone: row.timezone,
     darkMode: row.dark_mode,
+    avatar: row.avatar,
     createdAt: row.created_at.toISOString(),
   };
 }

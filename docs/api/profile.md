@@ -25,6 +25,7 @@ There is no token to keep and nothing to decode. On page load, call `GET /me`:
     "language": "en",
     "timezone": "Asia/Phnom_Penh",
     "darkMode": false,
+    "avatar": null,
     "createdAt": "2026-12-17T09:54:59.762Z"
   }
 }
@@ -62,6 +63,7 @@ follow-up read.
 | `language`        | `en` or `km`.                                                                       |
 | `timezone`        | An IANA name. **Section 3 — this one is not cosmetic.**                             |
 | `darkMode`        | A preference, stored so it follows the user between devices.                        |
+| `avatar`          | The bare filename of a profile picture, or `null` to remove it. **See below.**      |
 
 ### `language` does not translate anything
 
@@ -70,6 +72,40 @@ which language to render — including the alert wording the UI writes itself; s
 [alerts.md](./alerts.md) section 1. Error messages from the API are English, and
 a UI showing them to a Khmer speaker should map on `code`, not display
 `message`.
+
+### The profile picture is not uploaded here
+
+Same split as a category icon ([categories.md section 4](categories.md)), for the
+same reason: the upload service needs a token that is not this API's, and this
+API does not know where that service is.
+
+1. The client uploads the image to that service with **its own token**, and gets
+   a filename back.
+2. The client sends that filename here as `avatar`.
+3. This API stores **the filename and nothing else**.
+
+```http
+PATCH /api/v1/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "avatar": "a3f1c0-avatar.png" }
+```
+
+A cache-busting `?v=2` is stripped. **A URL is a 422**, including one on the
+upload service itself — only a filename is stored, so there is never a
+caller-chosen host or scheme in a value you later drop into an `<img src>`.
+There is no avatar URL in the response: **compose it on your own side**, because
+your client is the side that knows where the files live.
+
+`avatar: null` removes the picture. Leaving `avatar` out of the body leaves it
+alone, so a rename cannot lose it.
+
+Accepted extensions are `png jpg jpeg webp avif gif svg`, the same list category
+icons use — one rule, in `src/lib/uploaded-image.ts`, because both are guarded by
+a database check constraint built from it. **`svg` is accepted**, so show it
+through `<img>` or serve it with a `sandbox` Content-Security-Policy: an SVG is a
+document that can carry script.
 
 ### The email address cannot be changed
 

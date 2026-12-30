@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, char, index, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, char, check, index, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { citext, createdAt, currencyEnum, languageEnum, timestamptz, updatedAt } from './_shared';
 import { DEFAULT_TIMEZONE } from '../../src/config/constants';
 
@@ -38,12 +38,27 @@ export const users = pgTable(
 
     darkMode: boolean().notNull().default(false),
 
+    /**
+     * The bare filename of an uploaded profile picture, or null. Never a URL
+     * and never a path: the client composes the URL, exactly as it does for a
+     * category icon. See lib/uploaded-image.ts for the one rule both share.
+     */
+    avatar: text(),
+
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [
     // citext makes this case-insensitive without lower() on both sides.
     uniqueIndex('users_email_key').on(table.email),
+    // A backstop for the Zod rule, so a filename can never arrive by another
+    // route: no slash, no backslash, no '..', and a known image extension.
+    // Kept in step with IMAGE_EXTENSIONS in config/constants.ts, and with
+    // categories_icon_filename, which is the same rule on the same kind of value.
+    check(
+      'users_avatar_filename',
+      sql`avatar is null or (avatar ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,122}[.](png|jpg|jpeg|webp|avif|gif|svg)$' and avatar not like '%..%')`,
+    ),
   ],
 );
 

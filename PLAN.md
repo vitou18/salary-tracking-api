@@ -337,7 +337,8 @@ Added after v1.0, on request (2026-12-30):
 
 ### M10 — Profile and app settings
 
-- **10.1 API:** PATCH `/me` (name, default currency, language, timezone, dark mode); change password
+- **10.1 API:** PATCH `/me` (name, default currency, language, timezone, dark mode, avatar); change password
+- **10.4 Avatar:** optional `avatar` per user, stored and returned as the **bare filename** of a file on the upload service -- the same split and the same rule as a category icon (5.5), shared in `src/lib/uploaded-image.ts` so the two cannot drift. A URL is a 422 and no URL is returned; the client composes it. Migration `0006_user_avatar`.
 - **10.2 Docs:** profile guide
 - **10.3 Test:** values saved and returned
 

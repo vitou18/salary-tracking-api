@@ -8,6 +8,42 @@ but not yet deployed to production.
 
 ## Unreleased
 
+### Added — a profile picture
+
+**`avatar` on the user** — `PATCH /me` accepts it, and it appears on the user
+object everywhere one does: `GET /me`, register and login all return the same
+shape, so there is still exactly one answer to "what is a user".
+
+| Field    | What it is                                                               |
+| -------- | ------------------------------------------------------------------------ |
+| `avatar` | The bare filename, or `null`. Send it back unchanged on a later `PATCH`. |
+
+`null` for every existing account. `avatar: null` removes the picture; leaving
+the field out leaves it alone, so a rename cannot lose it.
+
+**The API does not upload the file** — the same split as a category icon, for the
+same reason: the upload service needs a token that is not this API's, and this
+API does not know where that service is. The client uploads with its own token
+and sends the filename here. **A URL is a 422**, including one on the upload
+service itself, and there is no avatar URL in the response: compose it on your
+own side.
+
+Accepted extensions are `png jpg jpeg webp avif gif svg`, the same list category
+icons use. That is now one rule in `src/lib/uploaded-image.ts` rather than two
+copies — both fields are backed by a database check constraint built from the
+same pattern, so a rule that drifted would turn a clean 422 into a 500.
+
+Nothing is breaking. `avatar` is additive and `null` until set; every existing
+request body is still valid. A client that pins the user object's key set will
+see one new key — `tests/profile.test.ts` asserts that set deliberately, which is
+what caught it here.
+
+- Migration `0006_user_avatar` — one nullable column and a check that keeps it a
+  filename. Additive, so it is safe to apply before the Worker is deployed.
+- Guide: [profile.md section 2](docs/api/profile.md), "The profile picture is not
+  uploaded here".
+- `profile.http` requests 29–31.
+
 ### Changed — a category icon may be an SVG
 
 `icon` now also accepts a `.svg` filename. Migration `0005_category_icons_svg`

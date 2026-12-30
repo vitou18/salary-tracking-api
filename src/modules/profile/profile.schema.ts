@@ -1,6 +1,7 @@
 import { z } from '../../lib/zod';
 import { CURRENCIES, LANGUAGES } from '../../config/constants';
 import { PASSWORD_MAX_LENGTH, fullNameRule, passwordRule, timezoneRule } from '../auth/auth.schema';
+import { uploadedImageField } from '../../lib/uploaded-image';
 
 /**
  * Profile and app settings (PLAN M10).
@@ -29,6 +30,12 @@ export const patchMeBodySchema = z
      */
     timezone: timezoneRule.optional(),
     darkMode: z.boolean().optional().openapi({ example: true }),
+    /**
+     * The bare filename of an uploaded profile picture. The file is not
+     * uploaded through this API -- see lib/uploaded-image.ts. `null` removes
+     * the picture; left out, it is unchanged, so a rename cannot lose it.
+     */
+    avatar: uploadedImageField('a3f1c0-avatar.png').nullish(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, 'give at least one field to change');

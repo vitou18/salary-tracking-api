@@ -1,10 +1,6 @@
 import { z } from '../../lib/zod';
-import {
-  CATEGORY_COLORS,
-  CURRENCIES,
-  ICON_EXTENSIONS,
-  ICON_FILENAME_PATTERN,
-} from '../../config/constants';
+import { CATEGORY_COLORS, CURRENCIES } from '../../config/constants';
+import { uploadedImageField } from '../../lib/uploaded-image';
 import { describeMoneyProblem, parseAmount } from '../../lib/money';
 
 /**
@@ -78,53 +74,12 @@ const budget = z
 /**
  * An uploaded icon, given as the **bare filename** the upload service returned.
  *
- * The file itself is not uploaded through this API, and this API does not know
- * where the upload service is. The UI sends the file there with its own token
- * and puts the returned filename here; see the guide for why it is not proxied.
- *
- * **A URL is refused**, including one on the upload service itself. Only a
- * filename is stored, so there is never a caller-chosen host or scheme in a
- * value the UI later drops into `<img src>`. An earlier build accepted a URL
- * on one hardcoded prefix and reduced it to a filename; that prefix went
- * stale when the files were moved, so it refused the right URLs and accepted
- * the wrong ones. Composing the URL belongs to the UI, which knows the path.
+ * The rule lives in `lib/uploaded-image.ts`, shared with the profile avatar:
+ * a filename and never a URL, for the reasons set out there.
  *
  * `null` clears the icon, and the UI falls back to the colour swatch.
  */
-const icon = z
-  .string()
-  .trim()
-  .min(1, 'is required')
-  .max(256, 'is too long')
-  .transform((value, ctx) => {
-    let filename = value;
-
-    if (/^[a-z][a-z0-9+.-]*:/i.test(filename)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'must be a filename, not a URL',
-      });
-      return z.NEVER;
-    }
-
-    // A query string or fragment is not part of the name. Stripped before the
-    // pattern check rather than after, so a cache-busted "food.png?v=2" is
-    // accepted and stored as "food.png".
-    filename = filename.split(/[?#]/)[0] ?? '';
-
-    if (!ICON_FILENAME_PATTERN.test(filename) || filename.includes('..')) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          'must be a filename with no slashes and one of these extensions: ' +
-          ICON_EXTENSIONS.join(', '),
-      });
-      return z.NEVER;
-    }
-
-    return filename;
-  })
-  .openapi({ type: 'string', example: 'a3f1c0-groceries.png' });
+const icon = uploadedImageField('a3f1c0-groceries.png');
 
 const sortOrder = z
   .number()

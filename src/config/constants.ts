@@ -88,18 +88,22 @@ export type CategoryColor = (typeof CATEGORY_COLORS)[number];
  */
 
 /**
- * Image extensions a category icon may have.
+ * Image extensions an uploaded image may have.
+ *
+ * Shared by every uploaded image this API records a name for: category icons
+ * and profile avatars. One list, because the database check constraints and the
+ * UI proxy are all kept in step with it, and a second list would drift.
  *
  * `svg` is allowed. An SVG is a document that can carry script, so it is only
- * safe where it is served: the UI reads icons through its own /uploads proxy,
+ * safe where it is served: the UI reads these through its own /uploads proxy,
  * which sends every file with a `sandbox` Content-Security-Policy, and an
  * `<img>` never runs an SVG's script. This API stores the name and never
  * serves the file.
  */
-export const ICON_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg'] as const;
+export const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'svg'] as const;
 
 /** A bare filename: no slash, no backslash, no `..`, and a known extension. */
-export const ICON_FILENAME_PATTERN = new RegExp(
-  `^[A-Za-z0-9][A-Za-z0-9._-]{0,122}\\.(${ICON_EXTENSIONS.join('|')})$`,
+export const IMAGE_FILENAME_PATTERN = new RegExp(
+  `^[A-Za-z0-9][A-Za-z0-9._-]{0,122}\\.(${IMAGE_EXTENSIONS.join('|')})$`,
   'i',
 );

@@ -26,13 +26,15 @@ export async function updateProfile(
     // The same shape the other PATCH endpoints use: a plain object of the
     // columns that change, rendered by postgres.js as `"col" = $1, ...` with the
     // values bound. A field left out of the body is left alone.
-    const changes: Record<string, string | boolean> = {};
+    const changes: Record<string, string | boolean | null> = {};
 
     if (input.fullName !== undefined) changes.full_name = input.fullName;
     if (input.defaultCurrency !== undefined) changes.default_currency = input.defaultCurrency;
     if (input.language !== undefined) changes.language = input.language;
     if (input.timezone !== undefined) changes.timezone = input.timezone;
     if (input.darkMode !== undefined) changes.dark_mode = input.darkMode;
+    // `null` clears it, so the test is against undefined, not falsiness.
+    if (input.avatar !== undefined) changes.avatar = input.avatar;
 
     return tx<UserRow[]>`
       update users

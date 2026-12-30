@@ -327,3 +327,37 @@ Content-Type: application/json
 # 28. 401 without a cookie.
 GET {{api}}/me
 Cookie:
+
+###
+# @name setAvatar
+# 29. The profile picture: the file is NOT uploaded through this API, which
+#     does not know where the upload service is. The client uploads it with
+#     its own token, gets a filename back, and sends that filename here. The
+#     response gives the same filename back -- there is no avatar URL, so
+#     compose it on your own side. Same rule as a category icon.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "avatar": "a3f1c0-avatar.png" }
+
+###
+# @name avatarAsAUrl
+# 30. 422. A URL is refused, even one on the upload service itself: storing a
+#     URL the caller chose would put a value a UI later drops into <img src>
+#     under their control.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "avatar": "https://uploads.vitou.site/files/salary-tracking/me.png" }
+
+###
+# @name clearAvatar
+# 31. `null` removes the picture. Leaving `avatar` out of the body entirely
+#     would leave it alone instead, so a rename cannot lose it.
+PATCH {{api}}/me
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "avatar": null }

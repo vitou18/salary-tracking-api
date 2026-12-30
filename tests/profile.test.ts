@@ -55,6 +55,7 @@ describe.skipIf(!hasDatabase)('profile', () => {
       // searched the body for "hash" would pass on a field called
       // `passwordHash` holding an empty string.
       expect(Object.keys(me).sort()).toEqual([
+        'avatar',
         'createdAt',
         'darkMode',
         'defaultCurrency',
@@ -125,6 +126,79 @@ describe.skipIf(!hasDatabase)('profile', () => {
         language: 'km',
         timezone: 'Asia/Bangkok',
         darkMode: false,
+      });
+    });
+
+    /**
+     * Same rule and same split as a category icon: the file goes to a separate
+     * upload service and only its bare filename is stored here. The shared rule
+     * lives in `src/lib/uploaded-image.ts`.
+     */
+    describe('avatar', () => {
+      it('is null on a fresh account', async () => {
+        const fresh = await accounts.register('profile-avatar-new');
+        const me = await data<UserResponse>(await call('/me', { cookie: fresh.cookie }));
+
+        expect(me.avatar).toBeNull();
+      });
+
+      it('takes a filename and gives it straight back', async () => {
+        const returned = await data<UserResponse>(await patch({ avatar: 'a3f1c0-avatar.png' }));
+
+        expect(returned.avatar).toBe('a3f1c0-avatar.png');
+        expect((await readBack()).avatar).toBe('a3f1c0-avatar.png');
+      });
+
+      it('takes an .svg filename', async () => {
+        const returned = await data<UserResponse>(await patch({ avatar: 'face.svg' }));
+
+        expect(returned.avatar).toBe('face.svg');
+      });
+
+      it('drops a cache-busting query string', async () => {
+        const returned = await data<UserResponse>(await patch({ avatar: 'me.jpg?v=2' }));
+
+        expect(returned.avatar).toBe('me.jpg');
+      });
+
+      it('refuses a URL, including one on the upload service itself', async () => {
+        for (const value of [
+          'https://uploads.vitou.site/files/salary-tracking/me.png',
+          'https://evil.example/x.png',
+          'javascript:alert(1)//x.png',
+          'data:image/png;base64,AAAA',
+        ]) {
+          const response = await patch({ avatar: value });
+          expect(response.status, value).toBe(422);
+        }
+      });
+
+      it('refuses anything that is not a plain filename', async () => {
+        for (const value of [
+          '../../../etc/passwd.png',
+          'nested/path/x.png',
+          'nested\\path\\x.png',
+          'a..b.png',
+          '.hidden.png',
+          'noextension',
+          'x.exe',
+          '',
+        ]) {
+          const response = await patch({ avatar: value });
+          expect(response.status, JSON.stringify(value)).toBe(422);
+        }
+      });
+
+      it('clears it with null, and leaves it alone when left out', async () => {
+        await patch({ avatar: 'keep-me.webp' });
+
+        const cleared = await data<UserResponse>(await patch({ avatar: null }));
+        expect(cleared.avatar).toBeNull();
+
+        await patch({ avatar: 'third.avif' });
+        // A rename must not lose the picture.
+        const renamed = await data<UserResponse>(await patch({ fullName: 'Sok Dara' }));
+        expect(renamed.avatar).toBe('third.avif');
       });
     });
 

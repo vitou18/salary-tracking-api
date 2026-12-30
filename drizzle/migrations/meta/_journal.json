@@ -43,6 +43,13 @@
       "when": 1798605074211,
       "tag": "0005_category_icons_svg",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798609589058,
+      "tag": "0006_user_avatar",
+      "breakpoints": true
     }
   ]
 }

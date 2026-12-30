@@ -83,6 +83,12 @@ export const userResponseSchema = z.object({
   language: z.enum(LANGUAGES).openapi({ example: 'en' }),
   timezone: z.string().openapi({ example: DEFAULT_TIMEZONE }),
   darkMode: z.boolean().openapi({ example: false }),
+  /**
+   * The bare filename of the profile picture, or `null`. Compose the URL on
+   * your own side, exactly as for a category icon; this API serves no files
+   * and returns no URL.
+   */
+  avatar: z.string().nullable().openapi({ example: 'a3f1c0-avatar.png' }),
   createdAt: z.string().datetime().openapi({ example: '2026-12-17T03:14:15.000Z' }),
 });
 

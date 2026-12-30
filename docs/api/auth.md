@@ -103,6 +103,7 @@ not listed above is rejected, rather than quietly ignored.
     "language": "en",
     "timezone": "Asia/Phnom_Penh",
     "darkMode": false,
+    "avatar": null,
     "createdAt": "2026-12-17T03:14:15.000Z"
   }
 }
