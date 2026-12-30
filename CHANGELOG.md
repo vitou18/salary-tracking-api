@@ -8,7 +8,61 @@ but not yet deployed to production.
 
 ## Unreleased
 
-Nothing yet.
+### Added — categories can be dragged into order, and can carry an icon
+
+**`PUT /categories/order`** — the drag-and-drop endpoint. Send the whole list of
+ids, top first; they are numbered `sortOrder` 1..n in one transaction and the
+complete list comes back in its new order.
+
+One request for the whole arrangement, not one `PATCH` per moved row. A row-at-a-
+time drag leaves the list half-reordered if the third request fails, and two
+drags racing interleave into an order nobody chose. Sending the same body twice
+changes nothing the second time — `updatedAt` does not even move, because
+`sortOrder` is only written for rows that actually changed position.
+
+A category left out of the list is placed **after** those listed, keeping its
+position relative to the other omitted ones, so the UI can send just the
+unarchived list it is showing. An id that is not one of the account's categories
+is a **404** and nothing is reordered; a repeated id is a **422**.
+
+`PATCH /categories/{id}` still takes a single `sortOrder`. It is for "move this
+one to the top", not for a drag.
+
+**`icon` on every category** — `POST` and `PATCH` accept it, and the response
+carries two new fields on every category everywhere one appears:
+
+| Field     | What it is                                                               |
+| --------- | ------------------------------------------------------------------------ |
+| `icon`    | The bare filename, or `null`. This is what to send back on a later PATCH |
+| `iconUrl` | The same icon as an absolute URL, or `null`                              |
+
+Both are `null` for the six defaults and for every existing category.
+
+**The API does not upload the file.** The UI posts the image to
+`https://uploads.vitou.site/files/uploads` with its own token, gets a filename
+back, and sends that filename here. A full URL under that prefix is accepted too
+and reduced to the filename (a `?v=2` is stripped); **any other URL is a 422**.
+Only a filename is ever stored, so there is no caller-chosen URL in the database
+to echo back into an `<img src>`.
+
+**Reading `iconUrl` needs the upload service's token**, so a plain `<img src>`
+will not work — that host answers 401 to an unauthenticated `GET`, the same as
+it does to an upload. Fetch the file with the token and render the blob. This
+API holds no token for that service.
+
+Accepted extensions are `png jpg jpeg webp avif gif`. **`svg` is refused**: an
+SVG is a document that can carry script, and every account's icons share one
+host, so a crafted icon would run in that host's origin against every other file
+on it.
+
+Nothing is breaking. `icon` and `iconUrl` are additive, both `null` until set;
+every existing request body is still valid.
+
+- Migration `0004_category_icons` — one nullable column and a check that keeps
+  it a filename. Additive, so it is safe to apply before the Worker is deployed.
+- Guide: [categories.md section 4](docs/api/categories.md) for icons, and the
+  `PUT /categories/order` entry in section 2.
+- `categories.http` requests 24–29 (the drag) and 30–34 (icons).
 
 ## 1.0.0 — 2026-12-18
 

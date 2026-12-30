@@ -302,6 +302,11 @@ A **phase** has one clear result. A **slice** is one task of about half a day to
 - **5.2 Docs:** categories guide, including delete behaviour
 - **5.3 Test:** duplicate name refused; deleting a used category keeps old reports correct
 
+Added after v1.0, on request (2026-12-30):
+
+- **5.4 Drag to sort:** `PUT /categories/order` takes the whole ordered list of ids and renumbers `sortOrder` 1..n in one transaction. One request for the whole arrangement, because a `PATCH` per moved row leaves the list half-reordered when one fails, and two drags racing interleave. Idempotent; a category left out is placed after those listed.
+- **5.5 Icons:** optional `icon` per category, stored as the **bare filename** of a file on the upload service at `https://uploads.vitou.site/files/uploads`, with `iconUrl` composed on the way out. The API does not proxy the upload and holds no token for that service: the UI uploads with its own token and sends the filename back. Only a filename is accepted, so no caller-chosen URL is ever stored; `svg` is refused because the icons share one host. Migration `0004_category_icons`.
+
 ### M6 — Spending
 
 - **6.1 API:**

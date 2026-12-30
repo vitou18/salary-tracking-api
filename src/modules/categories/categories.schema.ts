@@ -1,5 +1,11 @@
 import { z } from '../../lib/zod';
-import { CATEGORY_COLORS, CURRENCIES } from '../../config/constants';
+import {
+  CATEGORY_COLORS,
+  CURRENCIES,
+  ICON_EXTENSIONS,
+  ICON_FILENAME_PATTERN,
+  UPLOADS_BASE_URL,
+} from '../../config/constants';
 import { describeMoneyProblem, parseAmount } from '../../lib/money';
 
 /**
@@ -70,6 +76,62 @@ const budget = z
     return { currency: value.currency, amount: parsed.amount };
   });
 
+/**
+ * An uploaded icon, given as the **bare filename** the upload service returned.
+ *
+ * The file itself is not uploaded through this API. The UI sends it to
+ * `https://uploads.vitou.site/files/uploads` with its own token and then puts
+ * the filename here; see the guide for why it is not proxied.
+ *
+ * A full URL on that prefix is accepted and reduced to the filename, so the UI
+ * can hand back whatever the upload service gave it without parsing it first.
+ * **Any other URL is refused.** Storing an arbitrary one would put a value the
+ * UI later drops into `<img src>` under the caller's control; `iconUrl` on the
+ * way out is composed from the one trusted prefix instead.
+ *
+ * `null` clears the icon, and the UI falls back to the colour swatch.
+ */
+const icon = z
+  .string()
+  .trim()
+  .min(1, 'is required')
+  .max(256, 'is too long')
+  .transform((value, ctx) => {
+    let filename = value;
+
+    if (/^[a-z][a-z0-9+.-]*:/i.test(filename)) {
+      const prefix = `${UPLOADS_BASE_URL}/`;
+
+      if (!filename.startsWith(prefix)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `must be a filename, or a URL under ${UPLOADS_BASE_URL}/`,
+        });
+        return z.NEVER;
+      }
+
+      filename = filename.slice(prefix.length);
+    }
+
+    // A query string or fragment is not part of the name. Stripped before the
+    // pattern check rather than after, so a cache-busted "food.png?v=2" is
+    // accepted and stored as "food.png".
+    filename = filename.split(/[?#]/)[0] ?? '';
+
+    if (!ICON_FILENAME_PATTERN.test(filename) || filename.includes('..')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          'must be a filename with no slashes and one of these extensions: ' +
+          ICON_EXTENSIONS.join(', '),
+      });
+      return z.NEVER;
+    }
+
+    return filename;
+  })
+  .openapi({ type: 'string', example: 'a3f1c0-groceries.png' });
+
 const sortOrder = z
   .number()
   .int()
@@ -81,6 +143,24 @@ export const categoryResponseSchema = z.object({
   id: z.string().uuid().openapi({ example: '26e5309e-4cb0-4439-9d43-51ff2215b530' }),
   name: z.string().openapi({ example: 'Food' }),
   color: z.string().openapi({ example: '#ef4444' }),
+  /**
+   * The bare filename of the uploaded icon, or `null`. Send this back
+   * unchanged on a `PATCH`; it is what the database stores.
+   */
+  icon: z.string().nullable().openapi({ example: 'a3f1c0-groceries.png' }),
+  /**
+   * The same icon as an absolute URL, composed from the upload service's
+   * address so the UI never has to hardcode it. `null` when there is no icon.
+   *
+   * **Reading it needs the upload service's token**, so a plain `<img src>`
+   * will not work: fetch it with the token and show the blob. That service is
+   * not this API, and this API holds no token for it.
+   */
+  iconUrl: z
+    .string()
+    .url()
+    .nullable()
+    .openapi({ example: 'https://uploads.vitou.site/files/uploads/a3f1c0-groceries.png' }),
   /** `null` means no budget, so this category never raises an over-budget alert. */
   budget: z
     .object({
@@ -122,6 +202,8 @@ export const createCategoryBodySchema = z
   .object({
     name,
     color,
+    /** The filename from the upload service, or omitted for no icon. */
+    icon: icon.nullish(),
     budget: budget.nullish(),
     /** Defaults to the end of the list, so a new category is not hidden at the top. */
     sortOrder: sortOrder.optional(),
@@ -140,6 +222,8 @@ export const updateCategoryBodySchema = z
   .object({
     name: name.optional(),
     color: color.optional(),
+    /** `null` removes the icon and leaves just the colour swatch. */
+    icon: icon.nullish(),
     budget: budget.nullish(),
     sortOrder: sortOrder.optional(),
     /**
@@ -153,6 +237,37 @@ export const updateCategoryBodySchema = z
   .refine((value) => Object.keys(value).length > 0, 'give at least one field to change');
 
 export type UpdateCategoryBody = z.infer<typeof updateCategoryBodySchema>;
+
+/**
+ * The new order, as the complete list of ids the user is looking at, top first.
+ *
+ * `PUT`, and one request for the whole list, because that is what a drag is: an
+ * arrangement, not five independent edits. Sending a `PATCH` per moved row
+ * would leave the list half-reordered if the third one failed, and two drags
+ * racing would interleave into an order nobody chose. Here the whole
+ * arrangement lands in one transaction or none of it does, and sending the same
+ * body twice changes nothing the second time.
+ *
+ * Ids are numbered 1..n in the order given. **A category left out of the list
+ * is placed after those listed**, keeping its position relative to the other
+ * omitted ones -- so sending just the visible (unarchived) list does the
+ * obvious thing and pushes archived categories to the end.
+ *
+ * An id that is not one of this account's categories is a 404, and nothing is
+ * reordered. A duplicate is a 422: two positions for one category is not an
+ * order, and silently keeping the first would be a guess.
+ */
+export const reorderCategoriesBodySchema = z
+  .object({
+    ids: z
+      .array(z.string().uuid('is not a valid category id'))
+      .min(1, 'give at least one category')
+      .max(200, 'is too many categories')
+      .refine((ids) => new Set(ids).size === ids.length, 'must not repeat a category'),
+  })
+  .strict();
+
+export type ReorderCategoriesBody = z.infer<typeof reorderCategoriesBodySchema>;
 
 export const categoryIdParamsSchema = z.object({
   id: z.string().uuid('is not a valid category id'),

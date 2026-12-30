@@ -332,6 +332,230 @@ describe.skipIf(!hasDatabase)('categories', () => {
     });
   });
 
+  /**
+   * Icons live on a separate upload service. What this API stores is the bare
+   * filename, and what it refuses is anything that would let a caller choose
+   * the host -- see the `icon` schema for why that matters.
+   */
+  describe('icons', () => {
+    const create = (name: string, icon: unknown): Promise<Response> =>
+      post('/categories', { name, color: '#6366f1', icon });
+
+    it('takes a filename and gives back both the name and the URL', async () => {
+      const created = await data<CategoryResponse>(await create('Icon plain', 'a3f1c0-food.png'));
+
+      expect(created.icon).toBe('a3f1c0-food.png');
+      expect(created.iconUrl).toBe('https://uploads.vitou.site/files/uploads/a3f1c0-food.png');
+    });
+
+    it('reduces a full URL on the upload service to the filename', async () => {
+      const created = await data<CategoryResponse>(
+        await create('Icon url', 'https://uploads.vitou.site/files/uploads/b7-transport.webp'),
+      );
+
+      expect(created.icon).toBe('b7-transport.webp');
+      expect(created.iconUrl).toBe('https://uploads.vitou.site/files/uploads/b7-transport.webp');
+    });
+
+    it('drops a cache-busting query string', async () => {
+      const created = await data<CategoryResponse>(await create('Icon query', 'c9-home.jpg?v=2'));
+
+      expect(created.icon).toBe('c9-home.jpg');
+    });
+
+    it('refuses a URL on any other host', async () => {
+      for (const value of [
+        'https://evil.example/x.png',
+        'https://uploads.vitou.site.evil.example/files/uploads/x.png',
+        'javascript:alert(1)//x.png',
+        'data:image/png;base64,AAAA',
+      ]) {
+        const response = await create(`Icon ${value}`, value);
+        expect(response.status, value).toBe(422);
+      }
+    });
+
+    it('refuses anything that is not a plain filename', async () => {
+      for (const value of [
+        '../../../etc/passwd.png',
+        'nested/path/x.png',
+        'nested\\path\\x.png',
+        'a..b.png',
+        '.hidden.png',
+        'noextension',
+        'x.exe',
+        '',
+      ]) {
+        const response = await create(`Icon ${value}`, value);
+        expect(response.status, JSON.stringify(value)).toBe(422);
+      }
+    });
+
+    it('refuses .svg, which can carry script on a shared host', async () => {
+      const response = await create('Icon svg', 'logo.svg');
+
+      expect(response.status).toBe(422);
+      const body = await response.json<{ error: { details: { issue: string }[] } }>();
+      expect(body.error.details[0]?.issue).toContain('extensions');
+    });
+
+    it('sets and clears one on an existing category', async () => {
+      const created = await data<CategoryResponse>(await create('Icon patch', 'first.png'));
+
+      const changed = await data<CategoryResponse>(
+        await patch(`/categories/${created.id}`, { icon: 'second.gif' }),
+      );
+      expect(changed.icon).toBe('second.gif');
+
+      const cleared = await data<CategoryResponse>(
+        await patch(`/categories/${created.id}`, { icon: null }),
+      );
+      expect(cleared.icon).toBeNull();
+      expect(cleared.iconUrl).toBeNull();
+
+      // Left out of the body, so left alone -- not cleared again.
+      const renamed = await data<CategoryResponse>(
+        await patch(`/categories/${created.id}`, { icon: 'third.avif' }),
+      );
+      const untouched = await data<CategoryResponse>(
+        await patch(`/categories/${created.id}`, { name: 'Icon patched' }),
+      );
+      expect(renamed.icon).toBe('third.avif');
+      expect(untouched.icon).toBe('third.avif');
+    });
+
+    it('is null on the six that come with the account', async () => {
+      const categories = await list();
+      const food = categories.find((category) => category.name === 'Food');
+
+      expect(food?.icon).toBeNull();
+      expect(food?.iconUrl).toBeNull();
+    });
+  });
+
+  /**
+   * PLAN 5.1 gives categories a `sortOrder`; a drag is the only thing that ever
+   * sets more than one of them, and it has to be all or nothing.
+   */
+  describe('reordering (drag and drop)', () => {
+    let dragger: Registered;
+
+    const order = (ids: string[], cookie = dragger.cookie): Promise<Response> =>
+      call('/categories/order', { method: 'PUT', body: { ids }, cookie });
+
+    const names = async (): Promise<string[]> => {
+      const response = await call('/categories', { cookie: dragger.cookie });
+      const body = await response.json<{ data: CategoryResponse[] }>();
+      return body.data.map((category) => category.name);
+    };
+
+    const idsByName = async (): Promise<Map<string, string>> => {
+      const response = await call('/categories', { cookie: dragger.cookie });
+      const body = await response.json<{ data: CategoryResponse[] }>();
+      return new Map(body.data.map((category) => [category.name, category.id]));
+    };
+
+    beforeAll(async () => {
+      dragger = await accounts.register('categories-order');
+    });
+
+    it('puts the list in the order given, numbered from one', async () => {
+      const ids = await idsByName();
+      const wanted = ['Other', 'Health', 'Utilities', 'Housing', 'Transport', 'Food'];
+
+      const response = await order(wanted.map((name) => ids.get(name) ?? ''));
+      expect(response.status).toBe(200);
+
+      const body = await response.json<{ data: CategoryResponse[] }>();
+      expect(body.data.map((category) => category.name)).toEqual(wanted);
+      expect(body.data.map((category) => category.sortOrder)).toEqual([1, 2, 3, 4, 5, 6]);
+
+      // And it stuck: the plain list agrees.
+      expect(await names()).toEqual(wanted);
+    });
+
+    it('changes nothing the second time', async () => {
+      const ids = await idsByName();
+      const wanted = ['Other', 'Health', 'Utilities', 'Housing', 'Transport', 'Food'];
+      const before = await data<CategoryResponse[]>(
+        await call('/categories', { cookie: dragger.cookie }),
+      );
+
+      await order(wanted.map((name) => ids.get(name) ?? ''));
+
+      const after = await data<CategoryResponse[]>(
+        await call('/categories', { cookie: dragger.cookie }),
+      );
+
+      expect(after.map((category) => category.name)).toEqual(wanted);
+      // `updated_at` moves only for rows that actually changed position, so a
+      // repeat of the same arrangement is invisible.
+      expect(after.map((category) => category.updatedAt)).toEqual(
+        before.map((category) => category.updatedAt),
+      );
+    });
+
+    it('places a category left out of the list after the ones listed', async () => {
+      const ids = await idsByName();
+
+      const response = await order([ids.get('Food') ?? '', ids.get('Transport') ?? '']);
+      expect(response.status).toBe(200);
+
+      // The four omitted keep the order they already had, which was the reverse
+      // arrangement from the first test minus the two now at the front.
+      expect(await names()).toEqual([
+        'Food',
+        'Transport',
+        'Other',
+        'Health',
+        'Utilities',
+        'Housing',
+      ]);
+    });
+
+    it('refuses an id from another account, and moves nothing', async () => {
+      const before = await names();
+      const ids = await idsByName();
+      const stranger = (await list())[0]?.id ?? '';
+
+      const response = await order([stranger, ids.get('Food') ?? '']);
+
+      expect(response.status).toBe(404);
+      expect(await names()).toEqual(before);
+    });
+
+    it('refuses an id that does not exist at all', async () => {
+      const response = await order(['26e5309e-4cb0-4439-9d43-51ff2215b530']);
+
+      expect(response.status).toBe(404);
+    });
+
+    it('refuses a repeated id, since that is not an order', async () => {
+      const ids = await idsByName();
+      const food = ids.get('Food') ?? '';
+
+      const response = await order([food, food]);
+
+      expect(response.status).toBe(422);
+      const body = await response.json<{ error: { details: { issue: string }[] } }>();
+      expect(body.error.details[0]?.issue).toContain('must not repeat');
+    });
+
+    it('refuses an empty list and a list that is not uuids', async () => {
+      expect((await order([])).status).toBe(422);
+      expect(
+        (
+          await call('/categories/order', {
+            method: 'PUT',
+            body: { ids: 'Food' },
+            cookie: dragger.cookie,
+          })
+        ).status,
+      ).toBe(422);
+      expect((await order(['not-a-uuid'])).status).toBe(422);
+    });
+  });
+
   describe('access', () => {
     it('needs a session on every route', async () => {
       for (const [method, path] of [
@@ -340,10 +564,11 @@ describe.skipIf(!hasDatabase)('categories', () => {
         ['GET', '/categories/26e5309e-4cb0-4439-9d43-51ff2215b530'],
         ['PATCH', '/categories/26e5309e-4cb0-4439-9d43-51ff2215b530'],
         ['DELETE', '/categories/26e5309e-4cb0-4439-9d43-51ff2215b530'],
+        ['PUT', '/categories/order'],
       ] as const) {
         const response = await call(path, {
           method,
-          ...(method === 'POST' || method === 'PATCH' ? { body: {} } : {}),
+          ...(method === 'POST' || method === 'PATCH' || method === 'PUT' ? { body: {} } : {}),
         });
 
         expect(response.status, `${method} ${path}`).toBe(401);

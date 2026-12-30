@@ -1,7 +1,7 @@
 import { withUser, type Sql, type Tx } from '../../lib/db';
-import type { Currency } from '../../config/constants';
+import { iconUrl, type Currency } from '../../config/constants';
 import { formatAmount, toNumeric } from '../../lib/money';
-import { ConflictError, NotFoundError } from '../../lib/errors';
+import { ApiError, ConflictError, NotFoundError } from '../../lib/errors';
 import type {
   CategoryResponse,
   CreateCategoryBody,
@@ -27,6 +27,7 @@ interface CategoryRow {
   id: string;
   name: string;
   color: string;
+  icon: string | null;
   monthly_budget: string | null;
   budget_currency: Currency;
   sort_order: number;
@@ -44,7 +45,8 @@ interface CategoryRow {
  * otherwise make before every delete.
  */
 const SELECT_CATEGORIES = (tx: Tx) => tx`
-  select c.id, c.name, c.color, c.monthly_budget, c.budget_currency, c.sort_order,
+  select c.id, c.name, c.color, c.icon, c.monthly_budget, c.budget_currency,
+         c.sort_order,
          c.archived_at, c.created_at, c.updated_at,
          (select count(*)::int from expenses e where e.category_id = c.id) as expense_count,
          (select count(*)::int from recurring_expenses r where r.category_id = c.id)
@@ -57,6 +59,9 @@ function toResponse(row: CategoryRow): CategoryResponse {
     id: row.id,
     name: row.name,
     color: row.color,
+    icon: row.icon,
+    // Composed here, never stored: see UPLOADS_BASE_URL in config/constants.ts.
+    iconUrl: row.icon === null ? null : iconUrl(row.icon),
     // The currency column is `not null default 'USD'`, so it holds a value even
     // when there is no budget. Reporting a currency with no amount would invite
     // the UI to show "USD 0"; the whole object is null instead.
@@ -126,9 +131,10 @@ export async function createCategory(
         1;
 
       const [row] = await tx<{ id: string }[]>`
-        insert into categories (user_id, name, color, monthly_budget, budget_currency, sort_order)
+        insert into categories
+          (user_id, name, color, icon, monthly_budget, budget_currency, sort_order)
         values (
-          ${userId}, ${input.name}, ${input.color},
+          ${userId}, ${input.name}, ${input.color}, ${input.icon ?? null},
           ${input.budget ? toNumeric(input.budget) : null},
           ${input.budget?.currency ?? 'USD'},
           ${sortOrder}
@@ -165,6 +171,8 @@ export async function updateCategory(
 
       if (input.name !== undefined) changes.name = input.name;
       if (input.color !== undefined) changes.color = input.color;
+      // `null` clears it; `undefined` (left out of the body) leaves it alone.
+      if (input.icon !== undefined) changes.icon = input.icon ?? null;
       if (input.sortOrder !== undefined) changes.sort_order = input.sortOrder;
 
       if (input.budget !== undefined) {
@@ -256,6 +264,87 @@ export async function deleteCategory(
 
     return { outcome: 'archived' as const, category: toResponse(archived) };
   });
+}
+
+/**
+ * Apply a new order to every category the user owns.
+ *
+ * One transaction, three statements, and no constraint to dance around:
+ * `sort_order` carries only an index, not a unique constraint, so the rows can
+ * be renumbered in place without a temporary pass through negative numbers.
+ *
+ * The ids given are numbered 1..n. Anything the caller left out is numbered
+ * after them, in the order it already had -- which is what makes it safe for
+ * the UI to send only the unarchived list it is actually showing.
+ */
+export async function reorderCategories(
+  sql: Sql,
+  userId: string,
+  ids: string[],
+): Promise<CategoryResponse[]> {
+  const rows = await withUser(sql, userId, async (tx) => {
+    // Every id has to be one of this user's, checked before anything moves.
+    // Row-level security has already hidden other users' rows, so an id that
+    // belongs to someone else is simply not found -- the same answer as one
+    // that does not exist, which is what we want to give.
+    const found = await tx<{ id: string }[]>`
+      select id from categories where id = any(${ids}::uuid[])
+    `;
+
+    if (found.length !== ids.length) {
+      const known = new Set(found.map((row) => row.id));
+      const missing = ids.filter((id) => !known.has(id));
+
+      // A 404 that names the ids, because the caller sent a list and otherwise
+      // has to bisect it to find out which one the UI is holding stale. They
+      // are the caller's own ids either way -- nothing is disclosed by echoing
+      // them -- and the message stays the same whether the id belongs to
+      // somebody else or to nobody.
+      throw new ApiError(
+        404,
+        'NOT_FOUND',
+        missing.length === 1
+          ? 'That category does not exist.'
+          : `${String(missing.length)} of those categories do not exist.`,
+        { details: missing.map((id) => ({ field: 'ids', issue: `no category ${id}` })) },
+      );
+    }
+
+    // `with ordinality` numbers the array in the order it was given, which is
+    // the whole point -- `unnest` alone makes no promise about row order.
+    // `updated_at` moves only for rows that actually changed position, so a
+    // no-op reorder leaves every timestamp alone.
+    await tx`
+      update categories c
+         set sort_order = v.ord, updated_at = now()
+        from unnest(${ids}::uuid[]) with ordinality as v(id, ord)
+       where c.id = v.id and c.sort_order <> v.ord
+    `;
+
+    // Everything not named keeps its relative order and follows on. Reading
+    // `categories` here sees the statement above, because this is the same
+    // transaction; it is a plain CTE feeding an update, not a data-modifying
+    // one, so there is no pre-update snapshot to trip over.
+    await tx`
+      with rest as (
+        select id,
+               ${ids.length}::int + row_number() over (order by sort_order, lower(name)) as ord
+          from categories
+         where not (id = any(${ids}::uuid[]))
+      )
+      update categories c
+         set sort_order = rest.ord, updated_at = now()
+        from rest
+       where c.id = rest.id and c.sort_order <> rest.ord
+    `;
+
+    return tx<CategoryRow[]>`
+      ${SELECT_CATEGORIES(tx)}
+      order by c.sort_order, lower(c.name)
+    `;
+  });
+
+  return rows.map(toResponse);
 }
 
 /**

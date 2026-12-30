@@ -6,9 +6,14 @@ import {
   deleteCategory,
   getCategory,
   listCategories,
+  reorderCategories,
   updateCategory,
 } from './categories.service';
-import type { CreateCategoryBody, UpdateCategoryBody } from './categories.schema';
+import type {
+  CreateCategoryBody,
+  ReorderCategoriesBody,
+  UpdateCategoryBody,
+} from './categories.schema';
 
 export async function getCategories(req: Request, res: Response): Promise<void> {
   const { user } = requireUser(req);
@@ -36,6 +41,20 @@ export async function postCategory(req: Request, res: Response): Promise<void> {
 
   req.ctx.log.info('category created', { userId: user.id, categoryId: category.id });
   sendData(res, category, 201);
+}
+
+export async function putCategoryOrder(req: Request, res: Response): Promise<void> {
+  const { user } = requireUser(req);
+  const { ids } = req.valid.body as ReorderCategoriesBody;
+
+  const categories = await req.ctx.withDb((sql) => reorderCategories(sql, user.id, ids));
+
+  req.ctx.log.info('categories reordered', { userId: user.id, count: ids.length });
+
+  // The whole list, archived included, because the request renumbered rows the
+  // caller did not name -- see reorderCategoriesBodySchema. The UI replaces its
+  // state with this rather than guessing what moved.
+  sendList(res, categories, { page: 1, pageSize: categories.length, total: categories.length });
 }
 
 export async function patchCategory(req: Request, res: Response): Promise<void> {

@@ -6,12 +6,14 @@ import {
   getOne,
   patchCategory,
   postCategory,
+  putCategoryOrder,
   removeCategory,
 } from './categories.controller';
 import {
   categoriesQuerySchema,
   categoryIdParamsSchema,
   createCategoryBodySchema,
+  reorderCategoriesBodySchema,
   updateCategoryBodySchema,
 } from './categories.schema';
 
@@ -26,6 +28,14 @@ categoriesRouter.get(
 categoriesRouter.post(
   '/categories',
   ...authed(validate({ body: createCategoryBodySchema }), asyncRoute(postCategory)),
+);
+
+// Before the `:id` routes. Nothing collides today -- there is no
+// `PUT /categories/:id` -- but a literal path ahead of a parameter is the rule
+// that keeps it that way.
+categoriesRouter.put(
+  '/categories/order',
+  ...authed(validate({ body: reorderCategoriesBodySchema }), asyncRoute(putCategoryOrder)),
 );
 
 categoriesRouter.get(

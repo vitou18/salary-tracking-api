@@ -32,6 +32,14 @@ export const categories = pgTable(
     /** `#rrggbb`, lower case. The UI picks from a fixed palette. */
     color: char({ length: 7 }).notNull(),
 
+    /**
+     * The bare filename of an uploaded icon, or null. Never a URL: the host is
+     * composed on the way out (`UPLOADS_BASE_URL`), so moving the file service
+     * is one edit rather than an update over every row -- and a user-supplied
+     * URL never reaches the database.
+     */
+    icon: text(),
+
     /** Null means no budget, so this category never raises an over-budget alert. */
     monthlyBudget: money('monthly_budget'),
 
@@ -62,6 +70,13 @@ export const categories = pgTable(
     check('categories_color_format', sql`color ~ '^#[0-9a-f]{6}$'`),
     check('categories_name_not_blank', sql`length(btrim(name)) > 0`),
     check('categories_budget_positive', sql`monthly_budget is null or monthly_budget > 0`),
+    // A backstop for the Zod rule, so a filename can never arrive by another
+    // route: no slash, no backslash, no '..', and a known image extension.
+    // 'svg' is absent on purpose -- see ICON_EXTENSIONS in config/constants.ts.
+    check(
+      'categories_icon_filename',
+      sql`icon is null or (icon ~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,122}[.](png|jpg|jpeg|webp|avif|gif)$' and icon not like '%..%')`,
+    ),
   ],
 );
 

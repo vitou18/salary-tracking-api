@@ -14,6 +14,7 @@ import {
   categoryIdParamsSchema,
   categoryResponseSchema,
   createCategoryBodySchema,
+  reorderCategoriesBodySchema,
   deleteCategoryResponseSchema,
   updateCategoryBodySchema,
 } from './categories.schema';
@@ -29,6 +30,20 @@ const ARCHIVE_NAME_RULE =
   'Archiving does not free the name: the unique index covers archived rows too. ' +
   'A user with an archived "Food" cannot create a second one — they restore it ' +
   'with `PATCH { "archived": false }`.';
+
+const ICON_RULE =
+  'Icons are **not uploaded through this API**. The UI posts the file to the ' +
+  'upload service at `https://uploads.vitou.site/files/uploads` with its own ' +
+  'token, then sends the filename here as `icon`. A full URL under that prefix ' +
+  'is accepted too and reduced to the filename; any other URL is a 422.\n\n' +
+  'The response carries both: `icon` (the filename, which is what to send back ' +
+  'on a later `PATCH`) and `iconUrl` (the absolute URL, composed from the ' +
+  'service address so the UI never hardcodes it). **Reading that URL needs the ' +
+  'upload service\u2019s token**, so a plain `<img src>` will not work — fetch it ' +
+  'with the token and show the blob. This API holds no token for that service.\n\n' +
+  '`svg` is not an accepted extension. An SVG is a document that can carry ' +
+  'script and every account\u2019s icons share one host, so a crafted icon would ' +
+  'run in that host\u2019s origin against every other file on it.';
 
 export function categoryPaths(registry: OpenAPIRegistry): void {
   const category = registry.register('Category', categoryResponseSchema.openapi('Category'));
@@ -78,6 +93,8 @@ export function categoryPaths(registry: OpenAPIRegistry): void {
       'An amount of `"0"` is a 422 — a budget of nothing is `null`.',
       '',
       '`sortOrder` defaults to the end of the list.',
+      '',
+      ICON_RULE,
       '',
       ARCHIVE_NAME_RULE,
     ].join('\n'),
@@ -129,6 +146,10 @@ export function categoryPaths(registry: OpenAPIRegistry): void {
       'Renaming is allowed even for a category with spending: reports read the name',
       'through the category, so a rename applies everywhere at once. ' + ARCHIVE_NAME_RULE,
       '',
+      '`icon: null` removes the icon and leaves the colour swatch. ' + ICON_RULE,
+      '',
+      'For a drag, use `PUT /categories/order` rather than a `sortOrder` per row.',
+      '',
       'An empty body is a 422; give at least one field.',
     ].join('\n'),
     request: {
@@ -141,6 +162,61 @@ export function categoryPaths(registry: OpenAPIRegistry): void {
       404: { description: 'No such category.', content: json(errorSchema) },
       409: { description: 'Another category already has that name.', content: json(errorSchema) },
       422: { description: 'A value is not acceptable.', content: json(errorSchema) },
+      ...authErrorResponses,
+      ...commonErrorResponses,
+    },
+  });
+
+  registry.registerPath({
+    method: 'put',
+    path: '/categories/order',
+    tags: ['Categories'],
+    summary: 'Reorder the categories (drag and drop)',
+    description: [
+      'Send the whole list, top first. The ids given are numbered `sortOrder` 1..n',
+      'and the list comes back in its new order.',
+      '',
+      '**One request for the whole arrangement, not one per moved row.** That is what',
+      'a drag is. A `PATCH` per row would leave the list half-reordered if the third',
+      'one failed, and two drags racing would interleave into an order nobody chose.',
+      'Here it all lands in one transaction or none of it does, and sending the same',
+      'body twice changes nothing the second time.',
+      '',
+      '**A category left out is placed after those listed**, keeping its position',
+      'relative to the other omitted ones. So the UI can send just the unarchived',
+      'list it is showing, and archived categories fall to the end.',
+      '',
+      'The response is the complete list, **archived included**, because the request',
+      'renumbered rows the caller did not name. Replace the local state with it.',
+      '',
+      '```json',
+      '{ "ids": ["26e5309e-…", "7a1b…", "c93f…"] }',
+      '```',
+      '',
+      'An id that is not one of this account\u2019s categories is a **404** and nothing is',
+      'reordered. A repeated id is a **422**: two positions for one category is not an',
+      'order, and keeping the first silently would be a guess.',
+      '',
+      '`PATCH /categories/{id}` still takes a single `sortOrder`, which is fine for',
+      '"move this one to the top" but not for a drag.',
+    ].join('\n'),
+    request: {
+      headers: csrfRequestHeaders,
+      body: { content: json(reorderCategoriesBodySchema.openapi('ReorderCategoriesRequest')) },
+    },
+    responses: {
+      200: {
+        description: 'Every category, in its new order.',
+        content: json(listEnvelope(category)),
+      },
+      404: {
+        description: 'One of those ids is not a category of this account.',
+        content: json(errorSchema),
+      },
+      422: {
+        description: 'A repeated id, an empty list, or more than 200.',
+        content: json(errorSchema),
+      },
       ...authErrorResponses,
       ...commonErrorResponses,
     },

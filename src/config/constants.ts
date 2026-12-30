@@ -66,3 +66,40 @@ export const CATEGORY_COLORS = [
 ] as const;
 
 export type CategoryColor = (typeof CATEGORY_COLORS)[number];
+
+/**
+ * Where category icons live.
+ *
+ * Icons are uploaded to a separate file service, not to this API. A category
+ * row stores only the **bare filename**; the absolute URL is composed here and
+ * returned as `iconUrl`, so moving the service is one edit rather than an
+ * `update` over every user's rows. It also keeps a user-supplied URL out of the
+ * database: the only thing accepted is a filename, so there is no `javascript:`
+ * or internal address to echo back at the UI later.
+ *
+ * No trailing slash. Also used by `categories.schema.ts`, which accepts a full
+ * URL on this prefix and reduces it to the filename, so the UI can send back
+ * whatever the upload service gave it.
+ */
+export const UPLOADS_BASE_URL = 'https://uploads.vitou.site/files/uploads';
+
+/**
+ * Image extensions a category icon may have.
+ *
+ * `svg` is deliberately absent. An SVG is a document that can carry script, and
+ * these are served from one shared host, so a crafted icon would run in that
+ * host's origin against every other file on it. The UI's own icon set covers
+ * the vector case; uploads are photos and PNGs.
+ */
+export const ICON_EXTENSIONS = ['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif'] as const;
+
+/** A bare filename: no slash, no backslash, no `..`, and a known extension. */
+export const ICON_FILENAME_PATTERN = new RegExp(
+  `^[A-Za-z0-9][A-Za-z0-9._-]{0,122}\\.(${ICON_EXTENSIONS.join('|')})$`,
+  'i',
+);
+
+/** Composes the public URL of an icon. */
+export function iconUrl(filename: string): string {
+  return `${UPLOADS_BASE_URL}/${filename}`;
+}

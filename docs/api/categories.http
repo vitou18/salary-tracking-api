@@ -6,6 +6,8 @@
 # The thing to understand here is that DELETE does not always delete. A
 # category with spending behind it is archived instead, because it is the label
 # on every past report. Requests 9-14 walk through that.
+#
+# The drag-and-drop endpoint is requests 24-29, and icons are 30-34.
 
 @host = http://127.0.0.1:8787
 @api = {{host}}/api/v1
@@ -218,3 +220,139 @@ POST {{api}}/categories
 Content-Type: application/json
 
 { "name": "No header", "color": "#ef4444" }
+
+###
+# @name listForDrag
+# 24. The drag-and-drop flow starts here: read the list and copy the ids in the
+#     order the user left them in.
+GET {{api}}/categories
+
+###
+# @name reorder
+# 25. One request for the whole arrangement, not one PATCH per moved row.
+#     Paste the ids top-first. Answers 200 with every category renumbered
+#     1..n -- archived ones included, because they were renumbered too.
+PUT {{api}}/categories/order
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "ids": [
+    "PASTE_THE_OTHER_ID",
+    "PASTE_THE_HEALTH_ID",
+    "PASTE_THE_UTILITIES_ID",
+    "PASTE_THE_HOUSING_ID",
+    "PASTE_THE_TRANSPORT_ID",
+    "PASTE_THE_FOOD_ID"
+  ]
+}
+
+###
+# @name reorderAgain
+# 26. Send 25 again. Nothing changes, not even updatedAt: sortOrder is only
+#     written for rows that actually moved.
+PUT {{api}}/categories/order
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "ids": [
+    "PASTE_THE_OTHER_ID",
+    "PASTE_THE_HEALTH_ID",
+    "PASTE_THE_UTILITIES_ID",
+    "PASTE_THE_HOUSING_ID",
+    "PASTE_THE_TRANSPORT_ID",
+    "PASTE_THE_FOOD_ID"
+  ]
+}
+
+###
+# @name reorderPartialList
+# 27. Only two ids. The four left out are placed after them, keeping the order
+#     they already had -- which is why the UI can send just the unarchived list
+#     it is showing.
+PUT {{api}}/categories/order
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "ids": ["PASTE_THE_FOOD_ID", "PASTE_THE_TRANSPORT_ID"] }
+
+###
+# @name reorderRepeatedId
+# 28. 422 "must not repeat a category". Two positions for one category is not
+#     an order, and keeping the first silently would be a guess.
+PUT {{api}}/categories/order
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "ids": ["PASTE_THE_FOOD_ID", "PASTE_THE_FOOD_ID"] }
+
+###
+# @name reorderStrangerId
+# 29. 404, and nothing is reordered. Every id is checked before anything moves.
+PUT {{api}}/categories/order
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "ids": ["26e5309e-4cb0-4439-9d43-51ff2215b530"] }
+
+###
+# @name createWithIcon
+# 30. Icons: the file is NOT uploaded through this API. The UI posts it to
+#     https://uploads.vitou.site/files/uploads with its own token, gets a
+#     filename back, and sends that filename here. The response carries both
+#     `icon` (the filename, to send back on a later PATCH) and `iconUrl`.
+#
+#     Reading iconUrl needs the upload service's token too, so a plain
+#     <img src> will not work -- fetch it with the token and show the blob.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Groceries icon", "color": "#14b8a6", "icon": "a3f1c0-groceries.png" }
+
+###
+# @name createWithIconUrl
+# 31. A full URL on the upload service is accepted and reduced to the filename,
+#     so the UI can hand back whatever the service gave it. A `?v=2` is
+#     stripped as well.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{
+  "name": "Transport icon",
+  "color": "#f59e0b",
+  "icon": "https://uploads.vitou.site/files/uploads/b7-transport.webp?v=2"
+}
+
+###
+# @name iconOnAnotherHost
+# 32. 422. Only that one prefix is accepted. Storing a URL the caller chose
+#     would put a value the UI later drops into <img src> under their control.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Evil icon", "color": "#ef4444", "icon": "https://evil.example/x.png" }
+
+###
+# @name iconNotAFilename
+# 33. 422. A filename, not a path: no slashes, no "..", and one of
+#     png jpg jpeg webp avif gif. `svg` is refused on purpose -- it is a
+#     document that can carry script, and every account's icons share one host.
+POST {{api}}/categories
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "name": "Path icon", "color": "#ef4444", "icon": "../../../etc/passwd.png" }
+
+###
+# @name clearIcon
+# 34. `null` removes the icon and leaves the colour swatch. Leaving `icon` out
+#     of the body entirely would leave it alone instead.
+PATCH {{api}}/categories/PASTE_THE_GROCERIES_ICON_ID
+Content-Type: application/json
+X-Requested-With: salary-tracking
+
+{ "icon": null }
